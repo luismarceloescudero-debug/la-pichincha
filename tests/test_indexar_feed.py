@@ -44,8 +44,8 @@ def correr(carpeta, tiendas, bajar, **parches):
     with mock.patch.object(indexar, "TIENDAS", carpeta / "tiendas.json"), \
             mock.patch.object(indexar, "INDICE", carpeta / "indice.json"), \
             mock.patch.object(indexar, "SALUD", carpeta / "salud.json"), \
-            mock.patch.object(indexar, "FEED_VIEJO_DIAS", parches.get("viejo", indexar.FEED_VIEJO_DIAS)), \
-            mock.patch.object(indexar, "bajar", bajar), redirect_stdout(io.StringIO()):
+            mock.patch.object(indexar.feed, "FEED_VIEJO_DIAS", parches.get("viejo", indexar.FEED_VIEJO_DIAS)), \
+            mock.patch.object(indexar.red, "bajar", bajar), redirect_stdout(io.StringIO()):
         assert indexar.main(["--historial", str(carpeta / "historial")]) == 0
     return (json.loads((carpeta / "indice.json").read_text(encoding="utf-8")),
             json.loads((carpeta / "salud.json").read_text(encoding="utf-8")))

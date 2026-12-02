@@ -145,7 +145,7 @@ class TarjetasSinteticas(unittest.TestCase):
             "https://t.test/monitores", "https://t.test/quienes-somos.htm")) + "</urlset>")
         tienda = {"catalogo": {"origen": {"tipo": "sitemap", "url": "https://t.test/sitemap.xml",
                                           "contiene": "https://t.test/", "excluye": [".html", ".htm"], "hojas": True}}}
-        with mock.patch.object(indexar, "bajar", return_value=sitemap):
+        with mock.patch.object(indexar.red, "bajar", return_value=sitemap):
             self.assertEqual(sorted(indexar.listados(tienda)),
                              ["https://t.test/comp/ram/desktop", "https://t.test/comp/ssd", "https://t.test/monitores"])
 
@@ -198,7 +198,7 @@ class Catalogos(unittest.TestCase):
                   "precioLista": 24990, "imagenes": [{"nombre": "b", "orden": 2}, {"nombre": "a", "orden": 1}]},
                  {"id_producto": 1, "nombre": "Solo lista", "precioEspecial": None, "precioLista": 5000},
                  {"id_producto": 2, "nombre": "", "precioEspecial": 10}]
-        with mock.patch.object(indexar, "bajar", return_value=json.dumps(filas)):
+        with mock.patch.object(indexar.red, "bajar", return_value=json.dumps(filas)):
             items = indexar.indexar_json(TIENDAS["compragamer"])
         self.assertEqual([i["url"] for i in items], [
             "https://compragamer.com/producto/Auriculares_Redragon_Ares_H120_PC_7913",
@@ -210,13 +210,13 @@ class Catalogos(unittest.TestCase):
         filas = [{"id_producto": 7411, "nombre": "Disco Solido SSD Kingston 480GB A400 SATA 500MB/s",
                   "precioEspecial": 136300, "precioLista": 151444, "codigo_principal": ["SKU: SA400S37/480G"]},
                  {"id_producto": 7412, "nombre": "Mouse", "precioEspecial": 100, "codigo_principal": None}]
-        with mock.patch.object(indexar, "bajar", return_value=json.dumps(filas)):
+        with mock.patch.object(indexar.red, "bajar", return_value=json.dumps(filas)):
             items = indexar.indexar_json(TIENDAS["compragamer"])
         self.assertEqual([i.get("sku") for i in items], ["SA400S37/480G", None])
 
     def test_compragamer_guardado(self):
         filas = json.loads(leer("compragamer", "catalogo.json"))
-        with mock.patch.object(indexar, "bajar", return_value=json.dumps(filas)):
+        with mock.patch.object(indexar.red, "bajar", return_value=json.dumps(filas)):
             items = indexar.indexar_json(TIENDAS["compragamer"])
         esperadas = [f for f in filas if (f.get("precioEspecial") or f.get("precioLista")) and f.get("nombre")]
         self.assertGreaterEqual(len(esperadas), 5)
@@ -232,7 +232,7 @@ class Catalogos(unittest.TestCase):
         def bajar(u):
             return json.dumps(cuerpo if "page=1&" in u else {"data": []})
 
-        with mock.patch.object(indexar, "bajar", bajar), mock.patch.object(indexar.time, "sleep"), \
+        with mock.patch.object(indexar.red, "bajar", bajar), mock.patch.object(indexar.time, "sleep"), \
                 redirect_stdout(io.StringIO()):
             items = indexar.indexar_api(TIENDAS["comparaya"], 3)
         esperadas = [f for f in cuerpo["data"] if f.get("url") and f.get("price") and f.get("title")]
@@ -258,7 +258,7 @@ class Catalogos(unittest.TestCase):
 
         cfg = json.loads(json.dumps(TIENDAS["comparaya"]))
         cfg["catalogo"]["categorias"] = ["notebooks"]
-        with mock.patch.object(indexar, "bajar", bajar), mock.patch.object(indexar.time, "sleep"), \
+        with mock.patch.object(indexar.red, "bajar", bajar), mock.patch.object(indexar.time, "sleep"), \
                 redirect_stdout(io.StringIO()):
             items = indexar.indexar_api(cfg, 3)
         self.assertEqual([it["url"][-1] for it in items], ["a", "c"])
@@ -274,7 +274,7 @@ class Catalogos(unittest.TestCase):
         cfg["catalogo"]["re"]["imagen"] = 'data-src="([^"]+)"'
         html = ('<div class="product"><a href="mem--det--1"><img data-src="/thumb/imagen_1_400x400.jpg"></a>'
                 '<p class="titprod">Memoria Kingston 16GB</p><span class="price-sales">$ 45.990</span></div>')
-        with mock.patch.object(indexar, "bajar", side_effect=[html, ""]), mock.patch.object(indexar.time, "sleep"), \
+        with mock.patch.object(indexar.red, "bajar", side_effect=[html, ""]), mock.patch.object(indexar.time, "sleep"), \
                 redirect_stdout(io.StringIO()):
             items = indexar.indexar_listados(cfg, 2)
         self.assertEqual(items[0]["imagen"], "https://www.gamingcity.com.ar/thumb/imagen_1_400x400.jpg")
@@ -295,7 +295,7 @@ class Catalogos(unittest.TestCase):
         # 17/11: FullH4rd contesta 403 a la IP del runner (una regla de su firewall de Cloudflare, no el desafio). indexar_listados se lo tragaba: «0 productos», reintento de 60 s y 52 pedidos bloqueados.
         cfg = self._tienda_terminos(["a", "b", "c"])
         bajar = mock.Mock(side_effect=self._http(403))
-        with mock.patch.object(indexar, "bajar", bajar), mock.patch.object(indexar.time, "sleep"), \
+        with mock.patch.object(indexar.red, "bajar", bajar), mock.patch.object(indexar.time, "sleep"), \
                 redirect_stdout(io.StringIO()), self.assertRaises(urllib.error.HTTPError) as caso:
             indexar.indexar_listados(cfg, 2)
         self.assertEqual(caso.exception.code, 403)
@@ -305,7 +305,7 @@ class Catalogos(unittest.TestCase):
     def test_el_bloqueo_no_se_reintenta(self):
         cfg = self._tienda_terminos(["a"])
         dormir = mock.Mock()
-        with mock.patch.object(indexar, "bajar", side_effect=self._http(403)), \
+        with mock.patch.object(indexar.red, "bajar", side_effect=self._http(403)), \
                 mock.patch.object(indexar.time, "sleep"), redirect_stdout(io.StringIO()):
             items, error, reintentada = indexar.relevar(lambda: indexar.indexar_listados(cfg, 2), espera=60,
                                                         dormir=dormir)
@@ -318,7 +318,7 @@ class Catalogos(unittest.TestCase):
             cfg = self._tienda_terminos(["a", "b", "c"])
             html = leer("fullh4rd", "listado.html")
             bajar = mock.Mock(side_effect=[html, self._http(codigo)])
-            with mock.patch.object(indexar, "bajar", bajar), mock.patch.object(indexar.time, "sleep"), \
+            with mock.patch.object(indexar.red, "bajar", bajar), mock.patch.object(indexar.time, "sleep"), \
                     redirect_stdout(io.StringIO()):
                 items = indexar.indexar_listados(cfg, 3)
             self.assertEqual(len(items), 4)
@@ -345,7 +345,7 @@ class Catalogos(unittest.TestCase):
     def test_un_429_respeta_retry_after_y_sigue_en_el_mismo_listado(self):
         cfg = self._tienda_terminos(["a", "b"])
         bajar, pedidos = self._por_termino({"a": [self._429("5"), leer("fullh4rd", "listado.html")], "b": []})
-        with mock.patch.object(indexar, "bajar", bajar), mock.patch.object(indexar.time, "sleep") as dormir, \
+        with mock.patch.object(indexar.red, "bajar", bajar), mock.patch.object(indexar.time, "sleep") as dormir, \
                 redirect_stdout(io.StringIO()):
             items = indexar.indexar_listados(cfg, 3)
         self.assertEqual(len(items), 4)
@@ -358,7 +358,7 @@ class Catalogos(unittest.TestCase):
         bajar, pedidos = self._por_termino({"a": [leer("fullh4rd", "listado.html")],
                                             "b": [self._429("3600"), self._429("3600")],
                                             "c": [leer("fullh4rd", "listado.html").replace("/prod/", "/prod/9")]})
-        with mock.patch.object(indexar, "bajar", bajar), mock.patch.object(indexar.time, "sleep") as dormir, \
+        with mock.patch.object(indexar.red, "bajar", bajar), mock.patch.object(indexar.time, "sleep") as dormir, \
                 redirect_stdout(io.StringIO()):
             items = indexar.indexar_listados(cfg, 3)
         self.assertIn("c", pedidos, "el 429 del listado b no corta la tienda")
@@ -370,7 +370,7 @@ class Catalogos(unittest.TestCase):
     def test_sin_retry_after_espera_lo_de_siempre(self):
         cfg = self._tienda_terminos(["a"])
         bajar, _ = self._por_termino({"a": [self._429(), leer("fullh4rd", "listado.html")]})
-        with mock.patch.object(indexar, "bajar", bajar), mock.patch.object(indexar.time, "sleep") as dormir, \
+        with mock.patch.object(indexar.red, "bajar", bajar), mock.patch.object(indexar.time, "sleep") as dormir, \
                 redirect_stdout(io.StringIO()):
             indexar.indexar_listados(cfg, 3)
         dormir.assert_any_call(indexar.ESPERA_429)
@@ -378,7 +378,7 @@ class Catalogos(unittest.TestCase):
     def test_429_en_todos_los_listados_es_un_bloqueo(self):
         cfg = self._tienda_terminos(["a", "b", "c", "d", "e"])
         bajar, pedidos = self._por_termino({k: [self._429("1")] * 2 for k in "abcde"})
-        with mock.patch.object(indexar, "bajar", bajar), mock.patch.object(indexar.time, "sleep"), \
+        with mock.patch.object(indexar.red, "bajar", bajar), mock.patch.object(indexar.time, "sleep"), \
                 redirect_stdout(io.StringIO()), self.assertRaises(urllib.error.HTTPError) as caso:
             indexar.indexar_listados(cfg, 3)
         self.assertEqual(caso.exception.code, 429)
@@ -398,7 +398,7 @@ class Catalogos(unittest.TestCase):
         cfg = self._tienda_terminos(["a", "b"])
         cfg["pausa_s"] = 8
         bajar, pedidos = self._por_termino({"a": [leer("fullh4rd", "listado.html")], "b": []})
-        with mock.patch.object(indexar, "bajar", bajar), mock.patch.object(indexar.time, "sleep") as dormir, \
+        with mock.patch.object(indexar.red, "bajar", bajar), mock.patch.object(indexar.time, "sleep") as dormir, \
                 redirect_stdout(io.StringIO()):
             indexar.indexar_listados(cfg, 3)
         self.assertEqual(pedidos, ["a", "a", "b"])
@@ -408,7 +408,7 @@ class Catalogos(unittest.TestCase):
         cfg = self._tienda_terminos(["a", "b"])
         html = leer("fullh4rd", "listado.html")
         bajar = mock.Mock(side_effect=["User-agent: *\nDisallow: /cart/\n", self._http(403), html, "", ""])
-        with mock.patch.object(indexar, "bajar", bajar), mock.patch.object(indexar.time, "sleep") as dormir, \
+        with mock.patch.object(indexar.red, "bajar", bajar), mock.patch.object(indexar.time, "sleep") as dormir, \
                 redirect_stdout(io.StringIO()):
             items = indexar.indexar_listados(cfg, 3, desde_pc=True)
         self.assertEqual(len(items), 4)
@@ -422,20 +422,20 @@ class Catalogos(unittest.TestCase):
         cfg = self._tienda_terminos(["a", "b", "c"])
         html = leer("fullh4rd", "listado.html")
         bajar = mock.Mock(side_effect=["", html, self._http(403), self._http(403)])
-        with mock.patch.object(indexar, "bajar", bajar), mock.patch.object(indexar.time, "sleep") as dormir, \
+        with mock.patch.object(indexar.red, "bajar", bajar), mock.patch.object(indexar.time, "sleep") as dormir, \
                 redirect_stdout(io.StringIO()), self.assertRaises(urllib.error.HTTPError):
             indexar.indexar_listados(cfg, 3, desde_pc=True)
         self.assertEqual(bajar.call_count, 4)                # un solo reintento; ni b ni c
         self.assertEqual(dormir.call_args_list.count(mock.call(indexar.ESPERA_403_PC)), 1)
         bajar = mock.Mock(side_effect=["", self._http(403), self._http(403)])
-        with mock.patch.object(indexar, "bajar", bajar), mock.patch.object(indexar.time, "sleep"), \
+        with mock.patch.object(indexar.red, "bajar", bajar), mock.patch.object(indexar.time, "sleep"), \
                 redirect_stdout(io.StringIO()), self.assertRaises(urllib.error.HTTPError):
             indexar.indexar_listados(cfg, 3, desde_pc=True)    # sin nada leido sigue siendo un bloqueo
         self.assertEqual(bajar.call_count, 3)
 
     def test_en_el_runner_el_403_no_espera(self):
         cfg = self._tienda_terminos(["a"])
-        with mock.patch.object(indexar, "bajar", side_effect=self._http(403)), \
+        with mock.patch.object(indexar.red, "bajar", side_effect=self._http(403)), \
                 mock.patch.object(indexar.time, "sleep") as dormir, redirect_stdout(io.StringIO()), \
                 self.assertRaises(urllib.error.HTTPError):
             indexar.indexar_listados(cfg, 3)
@@ -445,7 +445,7 @@ class Catalogos(unittest.TestCase):
         cfg = self._tienda_terminos(["a", "b"])
         html = leer("fullh4rd", "listado.html")
         bajar = mock.Mock(side_effect=[self._http(404), html, ""])
-        with mock.patch.object(indexar, "bajar", bajar), mock.patch.object(indexar.time, "sleep"), \
+        with mock.patch.object(indexar.red, "bajar", bajar), mock.patch.object(indexar.time, "sleep"), \
                 redirect_stdout(io.StringIO()):
             items = indexar.indexar_listados(cfg, 3)
         self.assertEqual(len(items), 4)
@@ -467,7 +467,7 @@ class Woocommerce(unittest.TestCase):
 
     def test_lee_nombre_precio_lista_url_foto_y_sku(self):
         paginas = {1: [self.producto(1, "4599000", "5299000"), self.producto(2, imagen=False)], 2: []}
-        with mock.patch.object(indexar, "bajar", side_effect=lambda u: "﻿" + json.dumps(paginas[int(u.rsplit("=", 1)[1])])), \
+        with mock.patch.object(indexar.red, "bajar", side_effect=lambda u: "﻿" + json.dumps(paginas[int(u.rsplit("=", 1)[1])])), \
                 mock.patch.object(indexar.time, "sleep"):
             items = indexar.indexar_woocommerce(self.TIENDA, indexar.TOPE_PAGINAS)
         self.assertEqual(items[0], {"nombre": "Memoria Kingston Fury 16GB DDR4 – 1", "precio": 45990, "lista": 52990,
@@ -484,7 +484,7 @@ class Woocommerce(unittest.TestCase):
         def bajar(url):
             pedidas.append(url)
             return json.dumps(paginas[int(url.rsplit("=", 1)[1])])
-        with mock.patch.object(indexar, "bajar", side_effect=bajar), mock.patch.object(indexar.time, "sleep"):
+        with mock.patch.object(indexar.red, "bajar", side_effect=bajar), mock.patch.object(indexar.time, "sleep"):
             items = indexar.indexar_woocommerce(self.TIENDA, indexar.TOPE_PAGINAS)
         self.assertEqual(len(items), 3)
         self.assertEqual(pedidas[0], "https://t.test/wp-json/wc/store/v1/products?per_page=2&page=1")
@@ -492,7 +492,7 @@ class Woocommerce(unittest.TestCase):
 
     def test_saltea_sin_stock_sin_precio_y_repetidos(self):
         paginas = {1: [self.producto(1, stock=False), self.producto(2, precio="0"), self.producto(3), self.producto(3)], 2: []}
-        with mock.patch.object(indexar, "bajar", side_effect=lambda u: json.dumps(paginas[int(u.rsplit("=", 1)[1])])), \
+        with mock.patch.object(indexar.red, "bajar", side_effect=lambda u: json.dumps(paginas[int(u.rsplit("=", 1)[1])])), \
                 mock.patch.object(indexar.time, "sleep"):
             items = indexar.indexar_woocommerce(self.TIENDA, indexar.TOPE_PAGINAS)
         self.assertEqual([it["url"] for it in items], ["https://t.test/producto/mem-3/"])
@@ -500,7 +500,7 @@ class Woocommerce(unittest.TestCase):
     def test_el_tope_es_el_de_la_tienda_y_no_el_de_paginas_por_categoria(self):
         # El workflow indexa con --max-paginas 12 (paginas por categoria de los listados). WooCommerce no tiene
         # categorias y pagina de a 100: aplicarle ese 12 cortaba Max Tecno en 1.200 de 5.954 (corrida del 16/10).
-        with mock.patch.object(indexar, "bajar", side_effect=lambda u: json.dumps([self.producto(int(u.rsplit("=", 1)[1]))])), \
+        with mock.patch.object(indexar.red, "bajar", side_effect=lambda u: json.dumps([self.producto(int(u.rsplit("=", 1)[1]))])), \
                 mock.patch.object(indexar.time, "sleep"):
             self.assertEqual(len(indexar.indexar_woocommerce(self.TIENDA, 12)), 10)
             self.assertEqual(len(indexar.indexar_woocommerce(self.TIENDA, 3)), 10)
@@ -510,7 +510,7 @@ class Woocommerce(unittest.TestCase):
             if url.endswith("page=2"):
                 raise urllib.error.URLError("caida")
             return json.dumps([self.producto(1)])
-        with mock.patch.object(indexar, "bajar", side_effect=bajar), mock.patch.object(indexar.time, "sleep"):
+        with mock.patch.object(indexar.red, "bajar", side_effect=bajar), mock.patch.object(indexar.time, "sleep"):
             self.assertEqual(len(indexar.indexar_woocommerce(self.TIENDA, indexar.TOPE_PAGINAS)), 1)
 
     def test_paginacion_por_categorias_cuando_la_tienda_la_pide(self):
@@ -531,7 +531,7 @@ class Woocommerce(unittest.TestCase):
             n = int(url.rsplit("=", 1)[1])
             return json.dumps([self.producto(10 * cat + n)] if n == 1 else [])
 
-        with mock.patch.object(indexar, "bajar", side_effect=bajar), mock.patch.object(indexar.time, "sleep"):
+        with mock.patch.object(indexar.red, "bajar", side_effect=bajar), mock.patch.object(indexar.time, "sleep"):
             items = indexar.indexar_woocommerce(TIENDA, indexar.TOPE_PAGINAS)
         self.assertEqual({it["url"] for it in items},
                          {f"https://t.test/producto/mem-{10 * 7 + 1}/"})
@@ -559,7 +559,7 @@ class Woocommerce(unittest.TestCase):
             clave = url.split("order=")[1].split("&")[0] if "order=" in url else ""
             return json.dumps([self.producto(orden[clave][n - 1])])
 
-        with mock.patch.object(indexar, "bajar", side_effect=bajar), mock.patch.object(indexar.time, "sleep"):
+        with mock.patch.object(indexar.red, "bajar", side_effect=bajar), mock.patch.object(indexar.time, "sleep"):
             items = indexar.indexar_woocommerce(TIENDA, indexar.TOPE_PAGINAS)
         self.assertEqual(sorted(it["url"] for it in items),
                          [f"https://t.test/producto/mem-{i}/" for i in (1, 2, 3, 5, 6)])
@@ -577,7 +577,7 @@ class Woocommerce(unittest.TestCase):
             n = int(url.rsplit("=", 1)[1])
             return json.dumps([self.producto(10 * n + i) for i in range(2)] if n <= 2 else [])
 
-        with mock.patch.object(indexar, "bajar", side_effect=bajar), mock.patch.object(indexar.time, "sleep"), \
+        with mock.patch.object(indexar.red, "bajar", side_effect=bajar), mock.patch.object(indexar.time, "sleep"), \
                 mock.patch.object(indexar, "TOPE_VENDIDOS", 3):
             puestos = indexar.vendidos(dict(self.TIENDA, catalogo={"tipo": "woocommerce", "por_pagina": 2}))
         self.assertEqual(puestos, {"https://t.test/producto/mem-10/": 1, "https://t.test/producto/mem-11/": 2,
@@ -586,14 +586,14 @@ class Woocommerce(unittest.TestCase):
         self.assertEqual(len(pedidas), 2, "con el tope cubierto no se piden mas paginas")
 
     def test_sin_orden_de_mas_vendidos_no_hay_puestos(self):
-        with mock.patch.object(indexar, "bajar", side_effect=urllib.error.HTTPError("u", 400, "no", {}, None)):
+        with mock.patch.object(indexar.red, "bajar", side_effect=urllib.error.HTTPError("u", 400, "no", {}, None)):
             self.assertEqual(indexar.vendidos(self.TIENDA), {})
         self.assertEqual(indexar.vendidos({"nombre": "X", "base": "https://x.test", "catalogo": {"tipo": "json"}}), {})
 
     def test_el_sku_con_prefijo_de_mayorista_del_json_real(self):
         # GoldenTech publica "IC_RE305" (TP-Link RE305); Katech, codigos internos ("CM5012") que no son part number
         for clave, esperado in (("goldentech", "RE305"), ("katech", None)):
-            with self.subTest(clave), mock.patch.object(indexar, "bajar", side_effect=[leer(clave, "store-api.json"), "[]"]), \
+            with self.subTest(clave), mock.patch.object(indexar.red, "bajar", side_effect=[leer(clave, "store-api.json"), "[]"]), \
                 mock.patch.object(indexar.time, "sleep"):
                 items = indexar.indexar_woocommerce(TIENDAS[clave], indexar.TOPE_PAGINAS)
             skus = {it["sku_tienda"] for it in items}
@@ -611,7 +611,7 @@ class Woocommerce(unittest.TestCase):
                     effects = [leer(clave, "categorias.json"), crudo] + ["[]"] * 50
                 else:
                     effects = [crudo, "[]"]
-                with mock.patch.object(indexar, "bajar", side_effect=effects), mock.patch.object(indexar.time, "sleep"):
+                with mock.patch.object(indexar.red, "bajar", side_effect=effects), mock.patch.object(indexar.time, "sleep"):
                     items = indexar.indexar_woocommerce(t, indexar.TOPE_PAGINAS)
                 self.assertGreaterEqual(len(items), 3)
                 for it in items:
@@ -750,7 +750,7 @@ class Vtex(unittest.TestCase):
 
     def test_lee_el_json_real_guardado(self):
         crudo = json.loads(leer("oncity", "busqueda.json"))
-        with mock.patch.object(indexar, "bajar", side_effect=self.bajar_falso({("/1/2/", 0): crudo})), \
+        with mock.patch.object(indexar.red, "bajar", side_effect=self.bajar_falso({("/1/2/", 0): crudo})), \
                 mock.patch.object(indexar.time, "sleep"):
             items = indexar.indexar_vtex(self.TIENDA, indexar.TOPE_PAGINAS)
         self.assertEqual(len(items), 4)
@@ -781,7 +781,7 @@ class Vtex(unittest.TestCase):
                 return ""
             return json.dumps(por_categoria.get(url.split("fq=C:")[1].split("&")[0], []))
 
-        with mock.patch.object(indexar, "bajar", side_effect=bajar), mock.patch.object(indexar.time, "sleep"):
+        with mock.patch.object(indexar.red, "bajar", side_effect=bajar), mock.patch.object(indexar.time, "sleep"):
             puestos = indexar.vendidos(self.TIENDA)
         self.assertEqual(puestos, {"https://www.oncity.com/celu-a/p": 1, "https://www.oncity.com/celu-b/p": 2,
                                    "https://www.oncity.com/note-a/p": 1})
@@ -826,7 +826,7 @@ class Vtex(unittest.TestCase):
         oferta = igual["items"][0]["sellers"][0]["commertialOffer"]
         oferta["ListPrice"] = oferta["Price"]
         paginas = {("/1/2/", 0): [sin_stock, sin_precio, igual], ("/1/3/", 0): [igual, crudo[3]]}
-        with mock.patch.object(indexar, "bajar", side_effect=self.bajar_falso(paginas)), mock.patch.object(indexar.time, "sleep"):
+        with mock.patch.object(indexar.red, "bajar", side_effect=self.bajar_falso(paginas)), mock.patch.object(indexar.time, "sleep"):
             items = indexar.indexar_vtex(self.TIENDA, indexar.TOPE_PAGINAS)
         self.assertEqual([it["precio"] for it in items], [4149999, 2520000])
         self.assertIsNone(items[0]["lista"])
@@ -840,7 +840,7 @@ class Vtex(unittest.TestCase):
             return f
         pedidas = []
         paginas = {("/1/2/", 0): [copia(i) for i in range(50)], ("/1/2/", 50): [copia(50 + i) for i in range(3)]}
-        with mock.patch.object(indexar, "bajar", side_effect=self.bajar_falso(paginas, pedidas=pedidas)), \
+        with mock.patch.object(indexar.red, "bajar", side_effect=self.bajar_falso(paginas, pedidas=pedidas)), \
                 mock.patch.object(indexar.time, "sleep"):
             items = indexar.indexar_vtex(self.TIENDA, indexar.TOPE_PAGINAS)
         self.assertEqual(len(items), 53)
@@ -851,7 +851,7 @@ class Vtex(unittest.TestCase):
 
     def test_si_robots_lo_prohibe_no_se_lee_nada(self):
         pedidas = []
-        with mock.patch.object(indexar, "bajar", side_effect=self.bajar_falso({}, robots=leer("cetrogar", "robots.txt"),
+        with mock.patch.object(indexar.red, "bajar", side_effect=self.bajar_falso({}, robots=leer("cetrogar", "robots.txt"),
                                                                              pedidas=pedidas)):
             with self.assertRaisesRegex(RuntimeError, "robots.txt"):
                 indexar.indexar_vtex(self.TIENDA, indexar.TOPE_PAGINAS)
@@ -859,11 +859,11 @@ class Vtex(unittest.TestCase):
 
     def test_robots_que_no_existe_permite_y_uno_que_no_responde_frena(self):
         no_existe = urllib.error.HTTPError("u", 404, "no", {}, None)
-        with mock.patch.object(indexar, "bajar", side_effect=self.bajar_falso({}, robots=no_existe)), \
+        with mock.patch.object(indexar.red, "bajar", side_effect=self.bajar_falso({}, robots=no_existe)), \
                 mock.patch.object(indexar.time, "sleep"):
             self.assertEqual(indexar.indexar_vtex(self.TIENDA, indexar.TOPE_PAGINAS), [])
         for error in (urllib.error.HTTPError("u", 403, "no", {}, None), urllib.error.URLError("caida")):
-            with self.subTest(error), mock.patch.object(indexar, "bajar", side_effect=self.bajar_falso({}, robots=error)):
+            with self.subTest(error), mock.patch.object(indexar.red, "bajar", side_effect=self.bajar_falso({}, robots=error)):
                 with self.assertRaises(RuntimeError):
                     indexar.indexar_vtex(self.TIENDA, indexar.TOPE_PAGINAS)
 
@@ -879,11 +879,11 @@ class Vtex(unittest.TestCase):
                     raise error
                 return base(url)
             return bajar
-        with mock.patch.object(indexar, "bajar", side_effect=con_error(urllib.error.HTTPError("u", 429, "no", {}, None))), \
+        with mock.patch.object(indexar.red, "bajar", side_effect=con_error(urllib.error.HTTPError("u", 429, "no", {}, None))), \
                 mock.patch.object(indexar.time, "sleep"):
             with self.assertRaisesRegex(RuntimeError, "429"):
                 indexar.indexar_vtex(self.TIENDA, indexar.TOPE_PAGINAS)
-        with mock.patch.object(indexar, "bajar", side_effect=con_error(urllib.error.URLError("caida"))), \
+        with mock.patch.object(indexar.red, "bajar", side_effect=con_error(urllib.error.URLError("caida"))), \
                 mock.patch.object(indexar.time, "sleep"):
             self.assertEqual(len(indexar.indexar_vtex(self.TIENDA, indexar.TOPE_PAGINAS)), 1)
 
@@ -894,7 +894,7 @@ class Vtex(unittest.TestCase):
         raras = [{"items": [None]}, {"items": {"a": 1}}, {"items": [{"sellers": [{"commertialOffer": "x"}]}]},
                  {"items": [{"sellers": "x"}]}, rara]
         base = self.bajar_falso({("/1/2/", 0): raras + [fila]})
-        with mock.patch.object(indexar, "bajar", side_effect=lambda u: "\ufeff" + base(u)), \
+        with mock.patch.object(indexar.red, "bajar", side_effect=lambda u: "\ufeff" + base(u)), \
                 mock.patch.object(indexar.time, "sleep"):
             items = indexar.indexar_vtex(self.TIENDA, indexar.TOPE_PAGINAS)
         self.assertEqual([it["nombre"] for it in items], ["Raro", "Celular Motorola Moto G06 4G 4 Gb 64 Gb Nfc Tapestry"])
@@ -923,7 +923,7 @@ class Vtex(unittest.TestCase):
                 filas.append(f)
             return json.dumps(filas)
         tienda = {**self.TIENDA, "catalogo": {"tipo": "vtex", "tope_paginas": 3}}
-        with mock.patch.object(indexar, "bajar", side_effect=bajar), mock.patch.object(indexar.time, "sleep"):
+        with mock.patch.object(indexar.red, "bajar", side_effect=bajar), mock.patch.object(indexar.time, "sleep"):
             self.assertEqual(len(indexar.indexar_vtex(tienda, 12)), 300, "3 paginas por categoria, 2 categorias")
 
 
@@ -988,7 +988,7 @@ class NombreEnriquecido(unittest.TestCase):
         def bajar(u):
             return json.dumps(cuerpo if "page=1&" in u else {"data": []})
 
-        with mock.patch.object(indexar, "bajar", bajar), mock.patch.object(indexar.time, "sleep"), \
+        with mock.patch.object(indexar.red, "bajar", bajar), mock.patch.object(indexar.time, "sleep"), \
                 redirect_stdout(io.StringIO()):
             items = indexar.indexar_api(TIENDAS["comparaya"], 3)
         por_url = {it["url"]: it for it in items}

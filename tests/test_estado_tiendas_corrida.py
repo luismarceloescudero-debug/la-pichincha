@@ -38,7 +38,7 @@ class Base(unittest.TestCase):
             p = mock.patch.object(indexar, nombre, self.dir / archivo)
             p.start()
             self.addCleanup(p.stop)
-        p = mock.patch.object(indexar, "bajar", self.bajar)
+        p = mock.patch.object(indexar.red, "bajar", self.bajar)
         p.start()
         self.addCleanup(p.stop)
         self.modo = {"uno": "ok", "dos": "ok"}     # ok, vacia, bloqueo, muerta

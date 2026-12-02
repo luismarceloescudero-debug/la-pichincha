@@ -187,8 +187,8 @@ class CorridaConFichas(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
         self.pedidos = []
-        for nombre, valor in (("bajar", self.bajar), ("PAUSA_FICHA", 0)):
-            p = mock.patch.object(indexar, nombre, valor)
+        for modulo, nombre, valor in ((indexar.red, "bajar", self.bajar), (indexar, "PAUSA_FICHA", 0)):
+            p = mock.patch.object(modulo, nombre, valor)
             p.start()
             self.addCleanup(p.stop)
 

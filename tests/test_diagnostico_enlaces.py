@@ -287,7 +287,7 @@ class MedirVtex(unittest.TestCase):
                              ["Otro", 1, "https://www.oncity.com/otro/p", "comparaya"]]}
         carpeta = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, carpeta)
-        with mock.patch.object(d.indexar, "bajar", side_effect=self.bajar), mock.patch.object(d.indexar.time, "sleep"), \
+        with mock.patch.object(d.indexar.red, "bajar", side_effect=self.bajar), mock.patch.object(d.indexar.time, "sleep"), \
                 redirect_stdout(io.StringIO()) as salida:
             lineas, filas = d.medir_vtex(idx, ["www.oncity.com"], carpeta=carpeta)
         r = filas[0]
@@ -300,7 +300,7 @@ class MedirVtex(unittest.TestCase):
         self.assertIn("categorias", salida.getvalue())
 
     def test_una_tienda_que_falla_queda_anotada(self):
-        with mock.patch.object(d.indexar, "bajar", side_effect=urllib.error.URLError("caida")):
+        with mock.patch.object(d.indexar.red, "bajar", side_effect=urllib.error.URLError("caida")):
             lineas, filas = d.medir_vtex({"productos": []}, ["www.x.test"])
         self.assertIn("RuntimeError", filas[0]["error"])
         self.assertEqual(filas[0]["avisos"], 0)
