@@ -16,27 +16,54 @@ catalogo (json, api y listados) y cualquier tienda nueva cae en alguna.
 
 import argparse
 import archivos
-import html
-import math
-import http.client
 import json
 import re
 import sys
 import time
-import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime
 from pathlib import Path
 
 import estado_tiendas
 import historial
-import mercadolibre
+import lectores
 import modelo
 import relevo_pc
 import salud
 import serie
+from lectores import api, catalogo_json, feed, listados as _listados, red, vtex, woocommerce
+# Lo que se mudo a lectores/ (spec 069) sigue a mano desde indexar: lo usan main(), los tests y otros scripts.
+from lectores.comun import (AMAR, AR, ESPERA_429, FALLA, FIN, GRIS, NEG, OK, PUNTO, ROJO, TOPE_PAGINAS,  # noqa: F401
+                            TOPE_RETRY_AFTER, VERDE, absoluta, crawl_delay, espera_429, grupos_robots, imagen, limpio,
+                            nombre_enriquecido, numero, pausa_de, robots_permite, sellos, url_valida, valor)
+from lectores.feed import FEED_VIEJO_DIAS, item_feed  # noqa: F401
+from lectores.listados import ESPERA_403_PC, LISTADOS_429_SEGUIDOS, listados, tarjetas  # noqa: F401
+from lectores.red import BLOQUEOS, PAUSA, UA, BloqueoCloudflare, _desafio_cloudflare  # noqa: F401
+from lectores.vtex import (API_VTEX, POR_PEDIDO_VTEX, categorias_vtex, item_vtex, json_vtex,  # noqa: F401
+                           oferta_vtex)
+from lectores.woocommerce import _paginar_woocommerce  # noqa: F401
+
+# Los nombres de antes de la spec 069, para los tests y scripts que los llaman asi.
+indexar_listados = _listados.leer
+indexar_api = api.leer
+indexar_woocommerce = woocommerce.leer
+indexar_vtex = vtex.leer
+
+
+def indexar_json(tienda):
+    return catalogo_json.leer(tienda)
+
+
+def indexar_feed(tienda, pedir=None, ahora=None):
+    return feed.leer(tienda, pedir=pedir, ahora=ahora)
+
+
+def bajar(url):
+    """Una pagina como texto: la pide red.bajar() (spec 069), el unico lugar que va a la red."""
+    return red.bajar(url)
+
 
 RAIZ = Path(__file__).resolve().parent
 TIENDAS = RAIZ / "tiendas.json"
@@ -44,96 +71,20 @@ INDICE = RAIZ / "indice.json"
 HISTORIAL = RAIZ / "historial"    # la rama `historial`: un CSV por mes con los cambios
 FOTO = "foto.json"               # junto al historial: el indice de antes de hoy, de donde sale el "antes" sin historial
 SALUD = RAIZ / "salud.json"       # cuanto trajo cada fuente, para avisar si se cae
-AR = timezone(timedelta(hours=-3))  # Argentina no tiene horario de verano
 # Valor por defecto de cada campo de una fila del indice, en orden: nombre, precio,
 # url, tienda, via, lista, antes, imagen, sellos, modelo, desde, baja7, baja31, vendido. Completa filas de indices viejos.
 FILA_VACIA = ["", 0, "", "", "", 0, 0, "", "", "", "", "", "", 0]
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
-PAUSA = 0.35          # segundos entre pedidos, para no castigar a las tiendas
-TOPE_PAGINAS = 40     # paginas por listado antes de cortar
 PAUSA_FICHA = 4       # segundos entre fichas de producto: son paginas pesadas, una por aviso nuevo
 REINTENTO_DIAS = 30   # una ficha que no trajo codigo se vuelve a mirar pasado este tiempo
 PODA_DIAS = 60        # lo guardado de un aviso que ya no se publica se descarta pasado este tiempo
-BLOQUEOS = (403, 429, 503)   # un bloqueo no se esquiva: se corta y se retoma otro dia (principio III)
-ESPERA_429 = 10              # segundos ante un 429 sin Retry-After (o con uno ilegible), antes del unico reintento
-TOPE_RETRY_AFTER = 60        # un Retry-After mas largo no se espera entero: se espera esto y, si persiste, se sigue
-LISTADOS_429_SEGUIDOS = 3    # listados seguidos que terminan en 429 despues del reintento: la tienda no nos quiere hoy
 FICHAS = "fichas.json"       # la cache de part numbers vive junto al historial, en su rama
 MAX_BAJA_FOTO = 2     # sin historial, una foto del doble de precio ya no es el mismo producto (cambio de variante)
 TOPE_VENDIDOS = 100   # puestos del orden «mas vendidos» de cada tienda que se guardan: mas abajo ya no dice nada (spec 019)
-ESPERA_403_PC = 120   # spec 067: desde la PC, un 403 en los listados es su limite de ritmo: se espera esto y se reintenta UNA vez
 ESPERA_REINTENTO = 60   # spec 061: una tienda que trajo 0 o se corto la red se reintenta UNA vez, pasado este tiempo
-
-for flujo in (sys.stdout, sys.stderr):
-    try:
-        flujo.reconfigure(encoding="utf-8")
-    except (AttributeError, ValueError):
-        pass
-
 
 # Columnas del indice, en orden. El workflow reusa un indice viejo de la cache solo si trae
 # exactamente estas columnas. Regla: agregar o renombrar columnas, nunca cambiarle el sentido a una.
 CAMPOS = ["nombre", "precio", "url", "tienda", "via", "lista", "antes", "imagen", "sellos", "modelo", "desde", "baja7", "baja31", "vendido"]
-
-
-def _soporta(t):
-    try:
-        t.encode(sys.stdout.encoding or "ascii")
-        return True
-    except (UnicodeEncodeError, LookupError):
-        return False
-
-
-OK, FALLA, PUNTO = ("ok", "x", "-") if not _soporta("✓✗·") else ("✓", "✗", "·")
-_C = sys.stdout.isatty()
-VERDE, ROJO, GRIS, AMAR, NEG, FIN = (
-    ("\033[32m", "\033[31m", "\033[90m", "\033[33m", "\033[1m", "\033[0m")
-    if _C else ("", "", "", "", "", ""))
-
-
-class BloqueoCloudflare(RuntimeError):
-    """La tienda contesto con el desafio de Cloudflare («Just a moment...», FullH4rd desde el 08/10). No se esquiva (ni
-    navegador automatizado ni proxies): la tienda se saltea hoy y se avisa al dueno (spec 061, error conocido E3)."""
-
-
-def _desafio_cloudflare(e):
-    """True si un HTTPError es el desafio de Cloudflare: la cabecera Cf-Mitigated: challenge o, sin ella, un 403/503 de un
-    servidor cloudflare con la pagina «Just a moment»."""
-    if not isinstance(e, urllib.error.HTTPError) or e.code not in (403, 429, 503):
-        return False
-    cabeceras = e.headers or {}
-    if str(cabeceras.get("cf-mitigated") or "").lower() == "challenge":
-        return True
-    if "cloudflare" not in str(cabeceras.get("server") or "").lower():
-        return False
-    try:
-        cuerpo = e.read(4000).decode("utf-8", "replace")
-    except (OSError, AttributeError, ValueError, TypeError):
-        return False
-    return "Just a moment" in cuerpo or "cf-chl" in cuerpo or "challenge-platform" in cuerpo
-
-
-def bajar(url):
-    """Una pagina como texto. Un corte a mitad de respuesta (IncompleteRead) se reintenta una vez:
-    es la red, no la tienda negandose; si se repite, sale como error de red (OSError) y la fuente
-    lo maneja como cualquier caida. Un 403 o un 429 no se reintentan: son una respuesta. El desafio de
-    Cloudflare sale como BloqueoCloudflare, para que la tienda se saltee entera y se avise el motivo."""
-    pedido = urllib.request.Request(url, headers={
-        "User-Agent": UA, "Accept": "text/html,application/json,*/*",
-        "Accept-Language": "es-AR,es;q=0.9"})
-    for intento in (1, 2):
-        try:
-            with urllib.request.urlopen(pedido, timeout=45) as r:
-                return r.read().decode("utf-8", "replace")
-        except http.client.IncompleteRead as e:
-            if intento == 2:
-                raise OSError("respuesta cortada dos veces: " + url) from e
-            time.sleep(PAUSA * 4)
-        except urllib.error.HTTPError as e:
-            if _desafio_cloudflare(e):
-                raise BloqueoCloudflare("desafio de Cloudflare (HTTP " + str(e.code) + "): no se esquiva") from e
-            raise
 
 
 def motivo_de(error):
@@ -180,432 +131,7 @@ def relevar(leer, espera=None, dormir=None):
     return [], None, reintentada   # no se llega: el segundo intento siempre vuelve
 
 
-def numero(texto):
-    """'284.050' y '23.450,01' -> 284050 / 23450."""
-    if texto is None:
-        return None
-    t = str(texto).strip().replace(".", "").split(",")[0]
-    return int(t) if t.isdigit() else None
-
-
-def _clave(texto):
-    sin_acentos = unicodedata.normalize("NFD", str(texto).lower()).encode("ascii", "ignore").decode()
-    return " " + re.sub(r"[^a-z0-9]+", " ", sin_acentos).strip() + " "
-
-
-_SIN_MARCA = {"", "generico", "generica", "sin marca", "otro", "otra", "otros", "varios", "n a", "na"}
-
-
-def _numero_razonable(x, minimo, maximo):
-    """Un numero de verdad y en rango: el JSON de una API puede traer Infinity, NaN, un booleano o un texto."""
-    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) and minimo <= x <= maximo
-
-
-def nombre_enriquecido(titulo, marca=None, specs=None):
-    """El titulo de un agregador con lo que sabe y el titulo no dice. ComparaYa publica la marca y las especificaciones
-    en campos aparte, y muchas tiendas escriben el titulo sin la marca ("Monitor Gaming 25\" FHD 240Hz con panel IPS",
-    marca Samsung) o sin los Hz: sin eso el aviso no aparece al buscar por marca, no se reconoce la marca para ordenarlo
-    y los minimos de gama (Hz, pulgadas) no lo ven. Solo agrega lo que falta, al final; nunca cambia lo que el titulo ya dice."""
-    nombre = limpio(titulo)
-    if isinstance(marca, str) and _clave(marca).strip() not in _SIN_MARCA:
-        primera = _clave(marca).split()[0]
-        if " " + primera + " " not in _clave(nombre):
-            # al final: en el medio partiria "Placa de Video", "Disco Solido" o "RTX 4060" y el rubro dejaria de reconocerse
-            nombre = f"{nombre} {limpio(marca)}"
-    specs = specs if isinstance(specs, dict) else {}
-    hz = specs.get("refresh_rate_hz")
-    if _numero_razonable(hz, 30, 1000) and not re.search(r"\d\s?hz", nombre, re.I):
-        nombre += f" {int(hz)}Hz"
-    pulgadas = specs.get("screen_inches")
-    if _numero_razonable(pulgadas, 5, 120):
-        cifra = format(float(pulgadas), "g")
-        dicho = re.search(r"\d\s?(?:\"|''|\u2033|\u201d|pulg)", nombre, re.I) or re.search(
-            r"\b" + re.escape(cifra).replace(r"\.", "[.,]") + r"\b", nombre)
-        if not dicho:
-            nombre += f' {cifra}"'
-    return nombre
-
-
-def url_valida(url):
-    """Una URL http(s) sin comillas, espacios ni corchetes angulares: lo unico que puede ir a un enlace del sitio."""
-    return isinstance(url, str) and re.fullmatch(r"https?://[^\s\"'<>`\\\x00-\x1f]+", url, re.I) is not None
-
-
-def absoluta(base, ruta):
-    return ruta if ruta.startswith("http") else urllib.parse.urljoin(base + "/", ruta.lstrip("/"))
-
-
-def limpio(t):
-    # Varias tiendas dejan entidades HTML en el alt o el title del producto
-    # ('2.5&quot;', 'Memoria &amp; Disco'). Sin esto se veian crudas en la web.
-    return re.sub(r"\s+", " ", html.unescape(t)).strip()
-
-
 # --- Enumeracion de listados ------------------------------------------------
-
-def listados(tienda):
-    """Las URLs de listado que hay que recorrer, segun como declare la fuente."""
-    o = tienda["catalogo"]["origen"]
-    if o["tipo"] == "sitemap":
-        urls = re.findall(r"<loc>(.*?)</loc>", bajar(o["url"]))
-        urls = [u for u in urls if o["contiene"] in u and not any(x in u for x in o.get("excluye", []))]
-        if o.get("hojas"):
-            # Solo las categorias que no tienen subcategorias: la de arriba ya las lista a todas, repetidas.
-            urls = [u for u in urls if not any(v.startswith(u.rstrip("/") + "/") for v in urls)]
-        return urls
-    if o["tipo"] == "enlaces":
-        return sorted(set(re.findall(o["re"], bajar(o["url"]))))
-    if o["tipo"] == "terminos":
-        return [o["plantilla"].format(termino=urllib.parse.quote(t)) for t in o["terminos"]]
-    raise ValueError("origen desconocido: " + o["tipo"])
-
-
-def tarjetas(html, cfg):
-    """Parte el HTML en tarjetas y saca url, nombre y precio de cada una.
-
-    Un campo puede declarar varias alternativas: gana la primera que pegue. Hace
-    falta porque muchas tiendas marcan distinto el producto en oferta.
-    """
-    salida = []
-    for trozo in html.split(cfg["tarjeta"])[1:]:
-        trozo = trozo[:6000]
-        campos = {}
-        for clave, patron in cfg["re"].items():
-            alternativas = patron if isinstance(patron, list) else [patron]
-            campos[clave] = None
-            for alt in alternativas:
-                m = re.search(alt, trozo)
-                if m:
-                    campos[clave] = m.group(1)
-                    break
-        precio = numero(campos.get("precio"))
-        if not campos.get("url") or not campos.get("nombre") or precio is None:
-            continue
-        salida.append({"url": campos["url"], "nombre": limpio(campos["nombre"]),
-                       "precio": precio, "lista": numero(campos.get("lista")),
-                       "imagen": limpio(campos.get("imagen") or "")})
-    return salida
-
-
-def espera_429(error):
-    """Los segundos a esperar ante un 429: su Retry-After (en segundos) con tope TOPE_RETRY_AFTER, o ESPERA_429."""
-    try:
-        valor = (error.headers or {}).get("Retry-After")
-        segundos = int(str(valor).strip()) if valor is not None else ESPERA_429
-    except (ValueError, AttributeError, TypeError):
-        segundos = ESPERA_429                    # una fecha HTTP o basura: lo de siempre
-    return max(0, min(segundos, TOPE_RETRY_AFTER))
-
-
-def grupos_robots(texto):
-    """Los grupos de un robots.txt como [(agentes en minusculas, [(regla en minusculas, valor)])]: la unica lectura que
-    usan robots_permite y crawl_delay. Lineas `User-agent` seguidas abren un grupo; la primera regla lo cierra a nuevos
-    agentes. Sitemap es global y no cuenta como regla de ningun grupo; los comentarios y el BOM se ignoran."""
-    grupos = []
-    for linea in (texto or "").lstrip("﻿").splitlines():
-        clave, _, valor = linea.split("#", 1)[0].partition(":")
-        clave, valor = clave.strip().lower(), valor.strip()
-        if clave == "user-agent":
-            if not grupos or grupos[-1][1]:
-                grupos.append((set(), []))
-            grupos[-1][0].add(valor.lower())
-        elif clave and clave != "sitemap" and grupos:
-            grupos[-1][1].append((clave, valor))
-    return grupos
-
-
-def crawl_delay(robots):
-    """El Crawl-delay (segundos) del grupo `User-agent: *` de un robots.txt; 0 si no trae."""
-    mayor = 0.0
-    for agentes, reglas in grupos_robots(robots):
-        for clave, valor in reglas:
-            if clave == "crawl-delay" and "*" in agentes:
-                try:
-                    mayor = max(mayor, float(valor))
-                except ValueError:
-                    pass
-    return mayor
-
-
-def pausa_de(tienda, robots=""):
-    """Segundos entre pedidos a una tienda de listados: su "pausa_s" de tiendas.json (o PAUSA) y, si su robots.txt pide
-    un Crawl-delay mayor, ese (spec 067)."""
-    return max(float(tienda.get("pausa_s", PAUSA)), crawl_delay(robots))
-
-
-def indexar_listados(tienda, max_paginas, desde_pc=False):
-    cfg = tienda["catalogo"]
-    vistos, items = set(), []
-    fuentes = listados(tienda)
-    robots = ""
-    if desde_pc:                                 # el relevo de la PC mira el Crawl-delay; sin robots.txt, la pausa_s
-        try:
-            robots = bajar(tienda["base"] + "/robots.txt")
-        except Exception:                        # noqa: BLE001 - sin robots legible manda la pausa configurada
-            robots = ""
-    pausa = pausa_de(tienda, robots)
-    print("  " + str(len(fuentes)) + " listados" + (", " + format(pausa, "g") + " s entre pedidos" if pausa != PAUSA else ""))
-    ultimo_429, seguidos_429 = None, 0
-    esperado_403 = False
-    for i, listado in enumerate(fuentes, 1):
-        if i > 1:
-            time.sleep(pausa)                    # tambien entre listados: el ultimo pedido del anterior no durmio
-        n = cfg.get("desde", 1)
-        paginas = 0
-        reintentado = False
-        while paginas < min(max_paginas, TOPE_PAGINAS):
-            try:
-                html = bajar(cfg["pagina"].format(listado=listado, n=n))
-            except urllib.error.HTTPError as e:
-                if e.code not in BLOQUEOS:
-                    break                            # un 404 o un 500 de una pagina corta solo ese listado
-                if e.code == 429:
-                    # Un 429 es «mas despacio», no «no»: se respeta su Retry-After (con tope) y se reintenta una vez esa
-                    # pagina; si persiste se deja ese listado y se sigue con los demas. Cortar toda la tienda por un 429
-                    # transitorio en el listado 3 de 40 publicaba un catalogo parcial.
-                    if not reintentado:
-                        reintentado = True
-                        time.sleep(espera_429(e))
-                        continue
-                    ultimo_429 = e
-                    seguidos_429 += 1
-                    print("  " + AMAR + "! HTTP 429 persistente: dejo el listado " + str(i) + FIN)
-                    break
-                if e.code == 403 and desde_pc and not esperado_403:
-                    # Spec 067: desde la PC (conexion domiciliaria) el 403 de FullH4rd es su limite de ritmo, no la IP: el
-                    # 18/11 un relevo cortado dio 200 a un pedido suelto enseguida. Se espera UNA vez y se reintenta esa
-                    # pagina; si vuelve el 403, se corta como siempre. En el runner el 403 es de IP y no se espera.
-                    esperado_403 = True
-                    print("  " + AMAR + "! HTTP 403: espero " + str(ESPERA_403_PC) + " s y reintento una vez" + FIN)
-                    time.sleep(ESPERA_403_PC)
-                    continue
-                # 403/503: la tienda dijo que no (17/11: FullH4rd contesta «Your request was blocked.» a la IP del
-                # runner). No se insiste con el resto de los listados (principio III). Sin nada leido, sube como
-                # error: el aviso dice «bloqueo» y no «0 productos», y relevar() no lo reintenta. Desde la PC, el 403
-                # que vuelve tras el reintento sube aunque haya algo leido: un relevo cortado (18/11: FullH4rd ~50 de
-                # ~1.500) no pisa al completo anterior en la rama `historial`.
-                if not items or (desde_pc and e.code == 403):
-                    raise
-                print("  " + AMAR + "! la tienda bloqueo los listados (HTTP " + str(e.code) + "): me quedo con "
-                      + str(len(items)) + " productos" + FIN)
-                return items
-            except (urllib.error.URLError, OSError):
-                break
-            seguidos_429 = 0
-            nuevos = [t for t in tarjetas(html, cfg) if t["url"] not in vistos]
-            if not nuevos:
-                break
-            for t in nuevos:
-                vistos.add(t["url"])
-                t["url"] = absoluta(tienda["base"], t["url"])
-                if t["imagen"]:
-                    t["imagen"] = absoluta(tienda["base"], t["imagen"])
-                items.append(t)
-            n += 1
-            paginas += 1
-            time.sleep(pausa)
-        if i % 20 == 0 or i == len(fuentes):
-            print("    " + str(i) + "/" + str(len(fuentes)) + " listados " + PUNTO
-                  + " " + str(len(items)) + " productos")
-        if seguidos_429 >= LISTADOS_429_SEGUIDOS:
-            # Varios listados seguidos con 429 aun despues de esperar: la tienda no nos quiere hoy (principio III).
-            if not items:
-                raise ultimo_429
-            print("  " + AMAR + "! " + str(seguidos_429) + " listados seguidos con HTTP 429: me quedo con "
-                  + str(len(items)) + " productos" + FIN)
-            return items
-    if not items and ultimo_429 is not None:
-        raise ultimo_429                         # sin nada leido y con 429: es un bloqueo, no «0 productos»
-    return items
-
-
-def imagen(fila, cfg):
-    """URL de la primera foto del producto, o "" si la fuente no publica fotos.
-
-    Las APIs suelen dar solo el nombre del archivo ([{"nombre": ..., "orden": 1}]):
-    'imagen_url' de la fuente dice como convertirlo en una URL que se pueda mostrar.
-    """
-    campo = cfg["campos"].get("imagen")
-    fotos = fila.get(campo) if campo else None
-    if not fotos:
-        return ""
-    if isinstance(fotos, list):
-        fotos = sorted(fotos, key=lambda x: x.get("orden", 0) if isinstance(x, dict) else 0)
-        fotos = fotos[0]
-    nombre = fotos.get("nombre") if isinstance(fotos, dict) else fotos
-    if not nombre:
-        return ""
-    plantilla = cfg.get("imagen_url")
-    return plantilla.format(nombre=nombre) if plantilla else str(nombre)
-
-
-def valor(fila, ruta):
-    """El valor de un campo anidado: valor(fila, "specifications.Modelo")."""
-    for parte in ruta.split("."):
-        fila = fila.get(parte) if isinstance(fila, dict) else None
-    return fila
-
-
-def sellos(fila, cfg):
-    """Letras de las senales que publica la fuente: i internacional, o tienda
-    oficial, e envio gratis. 'sellos' en tiendas.json dice donde esta cada una,
-    con puntos para entrar en objetos ("specifications.is_international"). 'usados' dice en que campo
-    viene la condicion y que valores cuentan como usado (u)."""
-    salida = ""
-    for letra, ruta in (cfg.get("sellos") or {}).items():
-        dato = valor(fila, ruta)
-        if dato and str(dato).lower() not in ("false", "no", "0"):
-            salida += letra
-    usados = cfg.get("usados")        # la condicion que publica la fuente: u = usado, reacondicionado o caja abierta
-    if usados and fila.get(usados["campo"]) in usados["valores"]:
-        salida += "u"
-    return salida
-
-
-def indexar_api(tienda, max_paginas):
-    """Catalogo servido por una API JSON paginada, categoria por categoria."""
-    cfg = tienda["catalogo"]
-    c = cfg["campos"]
-    vistos, items = set(), []
-    cats = cfg["categorias"]
-    print("  " + str(len(cats)) + " categorias")
-    for i, cat in enumerate(cats, 1):
-        n = 1
-        while n <= min(max_paginas, TOPE_PAGINAS):
-            try:
-                cuerpo = json.loads(bajar(cfg["plantilla"].format(categoria=cat, n=n)))
-            except (urllib.error.URLError, OSError, ValueError):
-                break
-            filas = cuerpo.get(cfg["lista"]) or []
-            nuevas = [f for f in filas if f.get(c["url"]) and f[c["url"]] not in vistos]
-            if not nuevas:
-                break
-            sin_stock = cfg.get("sin_stock")   # lo que la propia fuente dice que no tiene stock no entra
-            for f in nuevas:
-                if not f.get(c["precio"]) or not f.get(c["nombre"]):
-                    continue
-                if sin_stock and f.get(sin_stock["campo"]) in sin_stock["valores"]:
-                    continue
-                vistos.add(f[c["url"]])
-                items.append({"nombre": nombre_enriquecido(f[c["nombre"]], f.get(c.get("marca")), f.get(c.get("specs"))),
-                              "precio": int(f[c["precio"]]),
-                              "lista": f.get(c.get("lista")), "url": f[c["url"]],
-                              "via": f.get(c.get("via")), "imagen": imagen(f, cfg),
-                              "sellos": sellos(f, cfg),
-                              "sku": modelo.modelo_de_api(valor(f, c["modelo"])) if c.get("modelo") else None})
-            n += 1
-            time.sleep(PAUSA)
-        print("    " + str(i) + "/" + str(len(cats)) + " categorias " + PUNTO
-              + " " + str(len(items)) + " productos")
-    return items
-
-
-def indexar_woocommerce(tienda, max_paginas):
-    """Tienda WooCommerce por su Store API publica, la que usa el propio carrito del sitio:
-    /wp-json/wc/store/v1/products, de a 'por_pagina' (hasta 100) y en orden, hasta que vuelve vacia.
-    Una sola lectura para todas: sumar una tienda es configuracion. Solo lo que esta en stock; los
-    precios vienen en centavos ('currency_minor_unit'). Se usa solo donde robots.txt no prohibe /wp-json/wc/.
-    Con 'paginacion': 'categorias' (The Gamer Shop la pide: su plugin corta la paginacion plana con
-    un 400 "us\u00e1 la b\u00fasqueda o las categor\u00edas" desde la pagina 11), se recorren las categorias de la
-    misma API (/products/categories) y se pagina dentro de cada una hasta que vuelve vacia."""
-    cfg = tienda["catalogo"]
-    if cfg.get("paginacion") == "categorias":
-        return indexar_woocommerce_categorias(tienda)
-    return indexar_woocommerce_plana(tienda)
-
-
-def _fila_woocommerce(f, vistos):
-    """Un producto de la Store API como fila del indice, o None si no sirve."""
-    precios = f.get("prices") or {}
-    divisor = 10 ** int(precios.get("currency_minor_unit") or 0)
-    try:
-        precio = int(precios.get("price") or 0) // divisor
-        regular = int(precios.get("regular_price") or 0) // divisor
-    except (TypeError, ValueError):
-        return None
-    url, nombre = f.get("permalink"), f.get("name")
-    if not f.get("is_in_stock") or precio <= 0 or not url or not nombre or url in vistos:
-        return None
-    vistos.add(url)
-    foto = (f.get("images") or [{}])[0]
-    return {"nombre": limpio(nombre), "precio": precio, "lista": regular if regular > precio else None,
-            "url": url, "imagen": foto.get("thumbnail") or foto.get("src") or "", "sellos": "",
-            "sku": modelo.sku_de(f.get("sku")) if f.get("sku") else None,
-            # el part number con el prefijo del mayorista (IC_83K101GTAR): vale si otra tienda lo nombra
-            "sku_tienda": modelo.sku_de_tienda(f.get("sku"))}
-
-
-def indexar_woocommerce_plana(tienda):
-    """El catalogo entero en una sola corrida de paginas (las tiendas que lo permiten)."""
-    cfg = tienda["catalogo"]
-    por_pagina = cfg.get("por_pagina", 100)
-    # El tope es el de la tienda: --max-paginas es por categoria de los listados (el workflow usa 12) y aca
-    # no hay categorias; con ese 12, Max Tecno quedaba en 1.200 de 5.954 (16/10). max_paginas no se usa.
-    limite = cfg.get("tope_paginas", TOPE_PAGINAS)
-    plantilla = tienda["base"].rstrip("/") + "/wp-json/wc/store/v1/products?per_page=" + str(por_pagina) + "&page={n}"
-    vistos, items = set(), []
-    for n in range(1, limite + 1):
-        try:
-            filas = json.loads(bajar(plantilla.format(n=n)).lstrip("\ufeff"))   # algunas tiendas mandan BOM
-        except (urllib.error.URLError, OSError, ValueError):
-            break
-        if not filas:
-            break
-        for f in filas:
-            it = _fila_woocommerce(f, vistos)
-            if it:
-                items.append(it)
-        if n % 10 == 0:
-            print("    pagina " + str(n) + " " + PUNTO + " " + str(len(items)) + " productos")
-        time.sleep(PAUSA)
-    return items
-
-
-def indexar_woocommerce_categorias(tienda):
-    """El catalogo por categorias de la Store API, cuando la tienda corta la paginacion plana."""
-    base = tienda["base"].rstrip("/")
-    por_pagina = min(tienda["catalogo"].get("por_pagina", 100), 100)
-    limite = tienda["catalogo"].get("tope_paginas", TOPE_PAGINAS)
-    vistos, items = set(), []
-    for n in range(1, limite + 1):                       # las categorias tambien se paginan
-        try:
-            cats = json.loads(bajar(f"{base}/wp-json/wc/store/v1/products/categories?per_page=100&page={n}"))
-        except (urllib.error.URLError, OSError, ValueError):
-            break
-        if not cats:
-            break
-        for c in cats:
-            cid = c.get("id")
-            if not cid or not c.get("count"):
-                continue
-            listado = f"{base}/wp-json/wc/store/v1/products?category={cid}&per_page={por_pagina}"
-            filas, cortado = _paginar_woocommerce(listado + "&page={n}", limite)
-            if filas and cortado:
-                # Una hoja mas grande que el tope de la tienda (10 paginas de 20): la misma hoja ordenada por precio
-                # desde cada punta trae lo que la primera pasada no alcanzo (sonda del 22/10: 98,4% del catalogo).
-                for orden in ("asc", "desc"):
-                    filas += _paginar_woocommerce(listado + f"&orderby=price&order={orden}&page={{n}}", limite)[0]
-            for f in filas:
-                it = _fila_woocommerce(f, vistos)
-                if it:
-                    items.append(it)
-    return items
-
-
-def _paginar_woocommerce(plantilla, limite):
-    """Las filas de un listado de la Store API y si quedo cortado (error de la tienda o tope de paginas) en vez de
-    terminar en una pagina vacia."""
-    filas = []
-    for n in range(1, limite + 1):
-        try:
-            pagina = json.loads(bajar(plantilla.format(n=n)).lstrip("\ufeff"))
-        except (urllib.error.URLError, OSError, ValueError):
-            return filas, True
-        if not pagina:
-            return filas, False
-        filas += pagina
-        time.sleep(PAUSA)
-    return filas, True
 
 
 def vendidos(tienda):
@@ -648,243 +174,6 @@ def vendidos(tienda):
             time.sleep(PAUSA)
         return puestos
     return {}
-
-
-def robots_permite(texto, ruta, agente=None):
-    """Si robots.txt deja pedir `ruta`. Con `agente` (p. ej. FirecrawlAgent, el que usa el radar), si hay un grupo
-    dirigido a ese nombre manda ese grupo, como dice el estandar; si no, el de cualquier robot (`User-agent: *`). Gana
-    la regla mas larga que coincide y, a igual largo, Allow; entiende `*` y `$`. Los demas grupos con nombre
-    (Googlebot, ClaudeBot) no cuentan: no nos presentamos con esos nombres. Sin grupo que aplique, todo permitido."""
-    propio = (agente or "").strip().lower()
-    grupos = grupos_robots(texto)
-    hay_propio = bool(propio) and any(propio in agentes for agentes, _ in grupos)
-    quien = propio if hay_propio else "*"
-    reglas = [(clave == "allow", valor) for agentes, lineas in grupos if quien in agentes
-              for clave, valor in lineas if clave in ("allow", "disallow") and valor]
-    mejor = (-1, True)
-    for permite, patron in reglas:
-        rx = re.escape(patron).replace(r"\*", ".*")
-        rx = rx[:-2] + "$" if rx.endswith(r"\$") else rx
-        if re.match(rx, ruta) and (len(patron), permite) > mejor:
-            mejor = (len(patron), permite)
-    return mejor[1]
-
-
-# Las categorias de tecnologia de una tienda VTEX, por las palabras de su URL: cada tienda arma su arbol distinto, pero
-# los nombres se repiten. Una hoja entra si nombra un rubro ("celulares-libres"); una categoria cuyo nombre es solo de
-# rubros ("informatica", "pc-y-monitores") entra con todas sus hojas, y una que mezcla ("tv-y-celulares") no arrastra a
-# las suyas. Las de AMBIGUOS_VTEX cuentan solo dentro de una rama de tecnologia (RAMA_VTEX): en Easy "almacenamiento"
-# son frascos de cocina y en Compra Cierta "procesadores" son de alimentos. FUERA_VTEX saca la categoria y sus hijas;
-# NO_TECNOLOGIA_VTEX, la hoja que la nombra y la madre que no nombra ademas un rubro: "celulares-telefonos-y-accesorios"
-# (Coppel) sigue abriendo sus hojas, y "tecnologia/accesorios" no.
-RUBROS_VTEX = ("celulares", "celular", "smartphones", "smartphone", "notebooks", "notebook", "computadoras",
-               "computadora", "pc", "computacion", "informatica", "all-in-one", "tablets", "tablet", "monitores", "monitor",
-               "perifericos", "placas-de-video", "motherboards")
-AMBIGUOS_VTEX = ("componentes", "procesadores", "memorias", "almacenamiento", "discos", "ssd", "teclados", "teclado",
-                 "mouse")
-RAMA_VTEX = ("tecnolog", "computa", "informatica", "gaming", "gamer")
-FUERA_VTEX = ("internacional", "fijos", "garantia", "seguros", "outlet", "muebles")
-NO_TECNOLOGIA_VTEX = ("accesorios", "cargadores", "cables", "fundas", "insumos", "repuestos", "videojuegos", "e-books",
-                      "impres")
-_CONECTORES = {"", "y", "e", "de", "del", "para", "la", "las", "el", "los"}
-API_VTEX = "/api/catalog_system/pub/"
-POR_PEDIDO_VTEX = 50      # la API de busqueda devuelve como mucho 50 productos por pedido
-
-
-def categorias_vtex(arbol, rubros=RUBROS_VTEX, ambiguos=AMBIGUOS_VTEX, fuera=FUERA_VTEX):
-    """Las hojas de tecnologia del arbol de categorias (/category/tree/3) como filtro de la busqueda: "/14/100/481/"."""
-    salida = []
-
-    def recorrer(nodos, ruta, heredado, rama):
-        for n in nodos if isinstance(nodos, list) else []:
-            if not isinstance(n, dict) or "id" not in n:
-                continue
-            slug = str(n.get("url") or "").rstrip("/").rsplit("/", 1)[-1].lower()
-            if any(x in slug for x in fuera):
-                continue
-            palabras = "-" + "-".join(re.findall(r"[a-z0-9]+", slug)) + "-"
-            en_rama = rama or any(x in slug for x in RAMA_VTEX)
-            buscadas = tuple(rubros) + (tuple(ambiguos) if en_rama else ())
-            nombra = any("-" + r + "-" in palabras for r in buscadas)
-            hijas = n.get("children") if isinstance(n.get("children"), list) else []
-            if any(x in slug for x in NO_TECNOLOGIA_VTEX) and not (hijas and nombra):
-                continue
-            resto = palabras
-            for r in buscadas:
-                resto = resto.replace("-" + r + "-", "-")
-            pura = nombra and not set(resto.split("-")) - _CONECTORES
-            ids = ruta + [str(n["id"])]
-            if hijas:
-                recorrer(hijas, ids, heredado or pura, en_rama)
-            elif heredado or nombra:
-                salida.append("/" + "/".join(ids) + "/")
-    recorrer(arbol, [], False, False)
-    return list(dict.fromkeys(salida))
-
-
-def _robots_vtex(base, pedir):
-    """El robots.txt de la tienda; "" si no tiene (404). Si no se puede leer, no se sabe si se permite: no se lee."""
-    try:
-        return pedir(base + "/robots.txt")
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return ""
-        raise RuntimeError(f"robots.txt respondio {e.code}: no se lee la tienda") from e
-    except (urllib.error.URLError, OSError) as e:
-        raise RuntimeError("robots.txt no respondio: no se lee la tienda") from e
-
-
-def json_vtex(texto):
-    """El JSON de la API, aunque venga con BOM (algunas tiendas lo mandan, como en WooCommerce)."""
-    return json.loads(texto.lstrip("\ufeff"))
-
-
-def _lista(x):
-    return [e for e in x if isinstance(e, dict)] if isinstance(x, list) else []
-
-
-def oferta_vtex(p):
-    """(precio, lista o None, variante) de un producto de la API de busqueda, o None si ninguna variante tiene stock y
-    precio. Es lo que muestra la pagina: el vendedor por defecto de la primera variante con stock; el precio de lista,
-    solo si es mas alto. La misma eleccion vale para el indice y para la verificacion antes de publicar."""
-    for variante in _lista(p.get("items") if isinstance(p, dict) else None):
-        vendedores = _lista(variante.get("sellers"))
-        vendedor = next((s for s in vendedores if s.get("sellerDefault")), vendedores[0] if vendedores else {})
-        oferta = vendedor.get("commertialOffer")
-        oferta = oferta if isinstance(oferta, dict) else {}
-        precio, lista = oferta.get("Price"), oferta.get("ListPrice")
-        if _numero_razonable(precio, 1, 10 ** 10) and _numero_razonable(oferta.get("AvailableQuantity"), 1, 10 ** 9):
-            return int(precio), (int(lista) if _numero_razonable(lista, precio + 1, 10 ** 10) else None), variante
-    return None
-
-
-def item_vtex(p, base):
-    """Un producto de la API de busqueda como aviso, o None si no tiene stock ni precio (ver oferta_vtex)."""
-    elegida = oferta_vtex(p)
-    url, nombre = p.get("link"), p.get("productName")
-    if not elegida or not isinstance(url, str) or not isinstance(nombre, str) or not nombre.strip():
-        return None
-    precio, lista, variante = elegida
-    foto = next((i.get("imageUrl") for i in _lista(variante.get("images"))), "") or ""
-    refid = next((r.get("Value") for r in _lista(variante.get("referenceId"))), None)
-    return {"nombre": nombre_enriquecido(nombre, p.get("brand")), "precio": precio, "lista": lista,
-            "url": absoluta(base, url), "imagen": foto if isinstance(foto, str) else "", "sellos": "", "sku": None,
-            # el RefId es el codigo que la tienda le da al producto: vale como part number solo si otra tienda lo nombra
-            "sku_tienda": modelo.modelo_de_api(refid)}
-
-
-def indexar_vtex(tienda, max_paginas, pedir=None):
-    """Tienda VTEX por su API publica de catalogo, la misma que usa su propio sitio: el arbol de categorias
-    (/category/tree/3) y la busqueda por categoria (/products/search?fq=C:/id/id/), de a 50 y en orden, hasta que vuelve
-    corta. Una sola lectura para todas: sumar una tienda es configuracion. Solo si robots.txt no prohibe la API; un
-    bloqueo (403, 429, 503) hace fallar la tienda sin insistir: un catalogo a medias no entra como el del dia (main reusa
-    lo anterior y el historial no ve como bajas lo que no se llego a leer). 'rubros' (opcional) cambia las categorias que se leen.
-    `pedir` reemplaza a bajar() (el diagnostico la usa para guardar lo que responde la API)."""
-    cfg = tienda["catalogo"]
-    base = tienda["base"].rstrip("/")
-    pedir = pedir or bajar
-    if not robots_permite(_robots_vtex(base, pedir), API_VTEX + "products/search"):
-        raise RuntimeError("robots.txt no permite " + API_VTEX + ": no se lee la tienda")
-    # Como en WooCommerce, --max-paginas (paginas por categoria de los listados) no se usa: el tope es el de la tienda.
-    limite = cfg.get("tope_paginas", TOPE_PAGINAS)
-    arbol = json_vtex(pedir(base + API_VTEX + "category/tree/3"))
-    cats = categorias_vtex(arbol, tuple(cfg["rubros"]), ()) if cfg.get("rubros") else categorias_vtex(arbol)
-    print("  " + str(len(cats)) + " categorias")
-    vistos, items = set(), []
-    for cat in cats:
-        for n in range(limite):
-            desde = n * POR_PEDIDO_VTEX
-            url = f"{base}{API_VTEX}products/search?fq=C:{cat}&_from={desde}&_to={desde + POR_PEDIDO_VTEX - 1}"
-            try:
-                filas = json_vtex(pedir(url))
-            except urllib.error.HTTPError as e:
-                if e.code in BLOQUEOS:
-                    raise RuntimeError(f"la tienda respondio {e.code} en {cat}: no se insiste hoy") from e
-                break
-            except (urllib.error.URLError, OSError, ValueError):
-                break
-            filas = filas if isinstance(filas, list) else []
-            for p in filas:
-                it = item_vtex(p, base) if isinstance(p, dict) else None
-                if it and it["url"] not in vistos:
-                    vistos.add(it["url"])
-                    items.append(it)
-            time.sleep(PAUSA)
-            if len(filas) < POR_PEDIDO_VTEX:
-                break
-    return items
-
-
-def indexar_json(tienda):
-    """Catalogo entero servido como un unico JSON estatico."""
-    cfg = tienda["catalogo"]
-    c = cfg["campos"]
-    items = []
-    for fila in json.loads(bajar(cfg["url"])):
-        precio = fila.get(c["precio"]) or fila.get(c["lista"])
-        nombre = fila.get(c["nombre"])
-        if not precio or not nombre:
-            continue
-        slug = re.sub(r"[^A-Za-z0-9]+", "_", nombre).strip("_")
-        items.append({"nombre": limpio(nombre), "precio": int(precio),
-                      "lista": fila.get(c["lista"]),
-                      "url": absoluta(tienda["base"], cfg["ruta"].format(slug=slug, id=fila[c["id"]])),
-                      "imagen": imagen(fila, cfg), "sellos": sellos(fila, cfg),
-                      "sku": modelo.sku_de(fila.get(c["sku"])) if c.get("sku") else None})
-    return items
-
-
-_G = "{http://base.google.com/ns/1.0}"
-FEED_VIEJO_DIAS = 3   # un feed que no se regenero en tres dias trae precios de otra semana: no entra como el del dia
-
-
-def _pesos_feed(texto):
-    """'943277.00 ARS' -> 943277 (los decimales con punto, como en Google Merchant); None si no es un precio en pesos."""
-    m = re.fullmatch(r"\s*(\d+(?:\.\d{1,2})?)\s*ARS\s*", texto or "")
-    return int(round(float(m.group(1)))) if m else None
-
-
-def item_feed(it):
-    """Un <item> de un feed de Google Merchant como fila del indice, o None si no sirve: solo lo nuevo, en stock y en
-    pesos. El precio rebajado (g:sale_price) manda y el g:price queda como lista. El g:mpn no se usa: en Katech es un
-    codigo interno de la tienda (MOT213, MEM1263), no el part number del fabricante, y ataria productos distintos."""
-    texto = lambda campo: (it.findtext(campo) or "").strip()
-    if texto(_G + "availability").lower().replace(" ", "_") != "in_stock":
-        return None
-    if texto(_G + "condition").lower() not in ("", "new"):       # usado o reacondicionado: el indice es de nuevos
-        return None
-    lista, rebajado = _pesos_feed(texto(_G + "price")), _pesos_feed(texto(_G + "sale_price"))
-    precio = rebajado if rebajado and lista and rebajado < lista else lista
-    nombre, url = texto(_G + "title") or texto("title"), texto("link") or texto(_G + "link")
-    if not precio or not nombre or not url:
-        return None
-    foto = texto(_G + "image_link")
-    return {"nombre": limpio(nombre), "precio": precio, "lista": lista if lista and lista > precio else None,
-            "url": url, "imagen": foto if foto.lower().startswith("https://") else "", "sellos": "", "sku": None}
-
-
-def indexar_feed(tienda, pedir=None, ahora=None):
-    """Catalogo servido por la propia tienda como feed de productos de Google Merchant (RSS 2.0 con g:price,
-    g:availability...), con su permiso: un solo pedido, sin leer fichas. Katech lo dio el 04/11 en respuesta a la carta
-    del 02/11. Un feed con la fecha de «Generado» de hace mas de FEED_VIEJO_DIAS dias falla como fuente (se reusa lo
-    anterior): sus precios no son los de hoy. `pedir` reemplaza a bajar() en los tests."""
-    import xml.etree.ElementTree as ET
-    crudo = (pedir or bajar)(tienda["catalogo"]["url"]).lstrip("﻿")
-    m = re.search(r"<!--\s*Generado:\s*(\d{4}-\d{2}-\d{2})", crudo[:2000])
-    if m:
-        dias = ((ahora or datetime.now(AR)).date() - date.fromisoformat(m.group(1))).days
-        if dias > FEED_VIEJO_DIAS:
-            raise RuntimeError(f"el feed se genero el {m.group(1)}, hace {dias} dias: no son precios de hoy")
-    canal = ET.fromstring(crudo.encode("utf-8")).find("channel")
-    if canal is None:
-        raise ValueError("el feed no tiene <channel>")
-    vistos, items = set(), []
-    for it in canal.iter("item"):
-        fila = item_feed(it)
-        if fila and fila["url"] not in vistos:
-            vistos.add(fila["url"])
-            items.append(fila)
-    return items
 
 
 # --- Un aviso, una vez ---------------------------------------------------------------------------------------------
@@ -1096,21 +385,7 @@ def leer_catalogo(fuente, max_paginas, desde_pc=False):
     """Los productos de una fuente segun su catalogo.tipo, con el extractor que le toca. Lo usan main() y relevo_pc.py
     (spec 067): la PC lee con los mismos extractores, el mismo User-Agent y el mismo ritmo que el runner. `desde_pc`
     (solo listados) mira el Crawl-delay de robots.txt y ante el primer 403 espera ESPERA_403_PC y reintenta una vez."""
-    tipo = fuente["catalogo"]["tipo"]
-    if tipo == "json":
-        return indexar_json(fuente)
-    if tipo == "api":
-        return indexar_api(fuente, max_paginas)
-    if tipo == "woocommerce":
-        return indexar_woocommerce(fuente, max_paginas)
-    if tipo == "vtex":
-        return indexar_vtex(fuente, max_paginas)
-    if tipo == "feed":
-        return indexar_feed(fuente)
-    if tipo == "mercadolibre":
-        return [dict(it, nombre=nombre_enriquecido(it["nombre"], it.pop("marca", None)))
-                for it in mercadolibre.indexar(fuente, max_paginas)]
-    return indexar_listados(fuente, max_paginas, desde_pc=desde_pc)
+    return lectores.leer(fuente, max_paginas, desde_pc=desde_pc)
 
 
 def observar_falla(fuente, motivo, error, observar):

@@ -45,7 +45,7 @@ class Corrida(unittest.TestCase):
             p = mock.patch.object(indexar, nombre, self.dir / archivo)
             p.start()
             self.addCleanup(p.stop)
-        p = mock.patch.object(indexar, "bajar", self.bajar)
+        p = mock.patch.object(indexar.red, "bajar", self.bajar)
         p.start()
         self.addCleanup(p.stop)
         self.catalogos = {}
@@ -229,7 +229,7 @@ class Corrida(unittest.TestCase):
             return original(u)
         self.catalogos = {"https://uno.test/cat": [{"id": 1, "nombre": "Producto 1", "precio": 900}],
                           "https://dos.test/cat": [{"id": 101, "nombre": "Producto 101", "precio": 500}]}
-        with mock.patch.object(indexar, "bajar", una_vez_vacia), redirect_stdout(io.StringIO()):
+        with mock.patch.object(indexar.red, "bajar", una_vez_vacia), redirect_stdout(io.StringIO()):
             self.assertEqual(indexar.main(["--historial", str(self.hist)]), 0)
         indice = json.loads((self.dir / "indice.json").read_text(encoding="utf-8"))
         salud = json.loads((self.dir / "salud.json").read_text(encoding="utf-8"))

@@ -128,7 +128,7 @@ class Cloudflare(unittest.TestCase):
 
     def test_no_lo_atrapan_los_lectores_que_cortan_por_red(self):
         # _paginar_woocommerce corta ante errores de red; el desafio tiene que llegar a relevar() para saltear la tienda.
-        with mock.patch.object(indexar, "bajar", side_effect=indexar.BloqueoCloudflare("cf")):
+        with mock.patch.object(indexar.red, "bajar", side_effect=indexar.BloqueoCloudflare("cf")):
             with self.assertRaises(indexar.BloqueoCloudflare):
                 indexar._paginar_woocommerce("https://t.test/p?page={n}", 3)
 
