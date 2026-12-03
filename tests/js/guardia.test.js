@@ -42,10 +42,25 @@ test("sin historial todavia no se exige ninguna baja", () => {
 
 test("una categoria que tenia ofertas y queda en cero es una alarma", () => {
   const previa = G.medir(sano());
+  previa.categorias.monitor.ofertas = G.MIN_OFERTAS_AYER;   // ayer tenia varias
   const idx = sano();
   idx.productos[1][5] = 0;                                  // el monitor ya no tiene rebaja
   const a = G.alarmas(G.medir(idx), previa);
   assert.ok(a.some(x => /Monitores.*sin ofertas/.test(x)), a.join("\n"));
+});
+
+// Spec 073 (E13): «PCs completas» oscila entre 0 y 2 ofertas por dia; pasar de 1 o 2 a 0 frenaba Telegram (issue #320,
+// 03/12: dos corridas sin canal). Debajo del piso no es alarma; desde el piso, si.
+test("una categoria que ayer tenia menos de MIN_OFERTAS_AYER ofertas y hoy 0 no es alarma", () => {
+  assert.equal(G.MIN_OFERTAS_AYER, 5);
+  const idx = sano();
+  idx.productos[1][5] = 0;
+  for (const ayer of [1, 2, G.MIN_OFERTAS_AYER - 1]) {
+    const previa = G.medir(sano());
+    previa.categorias.monitor.ofertas = ayer;
+    const a = G.alarmas(G.medir(idx), previa);
+    assert.ok(!a.some(x => /sin ofertas/.test(x)), `ayer ${ayer}: ` + a.join("\n"));
+  }
 });
 
 test("con 0 bajas propias en todo el indice no se repite cada categoria como «sin ofertas» (issue #217)", () => {
@@ -164,8 +179,9 @@ test("una previa con alarma no sirve de comparacion: se usa la ultima medicion s
   const indice = path.join(dir, "indice.json");
   const g = n => path.join(dir, `guardia${n}.json`), leer = r => JSON.parse(fs.readFileSync(r, "utf8"));
   const muchas = () => Array.from({ length: 12 }, (_, i) => fila(`SSD Marca${i} Modelo${i} 1TB NVMe`, 90000, { antes: 130000 + i * 2000 }));
-  const bueno = () => ({ ...sano(), productos: [...sano().productos, ...muchas()] });
-  const malo = () => { const idx = bueno(); idx.productos[1][5] = 0; return idx; };   // el monitor pierde su rebaja
+  const monitores = () => Array.from({ length: G.MIN_OFERTAS_AYER - 1 }, (_, i) => fila(`Monitor Marca${i} Modelo${i} 27 IPS 165Hz`, 300000, { lista: 400000 + i * 1000 }));
+  const bueno = () => ({ ...sano(), productos: [...sano().productos, ...muchas(), ...monitores()] });
+  const malo = () => { const idx = bueno(); for (const f of idx.productos) if (/^Monitor/.test(f[0])) f[5] = 0; return idx; };   // los monitores pierden su rebaja
   const correr = (idx, salida, previa) => {
     fs.writeFileSync(indice, JSON.stringify(idx));
     const args = ["--indice", indice, "--salida", salida];
@@ -181,7 +197,7 @@ test("una previa con alarma no sirve de comparacion: se usa la ultima medicion s
     assert.equal(correr(malo(), g(2), g(1)), 3);                     // la de las 00:23: Monitores sin ofertas
     const segunda = leer(g(2));
     assert.equal(segunda.alarma, true);
-    assert.equal(segunda.previa_valida.categorias.monitor.ofertas, 1);
+    assert.equal(segunda.previa_valida.categorias.monitor.ofertas, G.MIN_OFERTAS_AYER);
 
     assert.equal(correr(malo(), g(3), g(2)), 0, "alarma repetida: no bloquea Telegram (issue #320); la comparacion sigue siendo contra la medicion buena");
     const tercera = leer(g(3));
@@ -208,8 +224,10 @@ test("alarma repetida no bloquea segunda vez: Telegram sale si las alarmas son l
   const indice = path.join(dir, "indice.json");
   const g = n => path.join(dir, `guardia${n}.json`), leer = r => JSON.parse(fs.readFileSync(r, "utf8"));
   const muchas = () => Array.from({ length: 12 }, (_, i) => fila(`SSD Marca${i} Modelo${i} 1TB NVMe`, 90000, { antes: 130000 + i * 2000 }));
-  const bueno = () => ({ ...sano(), productos: [...sano().productos, ...muchas()] });
-  const malo  = () => { const idx = bueno(); idx.productos[1][5] = 0; return idx; };
+  // Desde la spec 073 «sin ofertas» pide al menos MIN_OFERTAS_AYER ofertas ayer en la categoria.
+  const monitores = () => Array.from({ length: G.MIN_OFERTAS_AYER - 1 }, (_, i) => fila(`Monitor Marca${i} Modelo${i} 27 IPS 165Hz`, 300000, { lista: 400000 + i * 1000 }));
+  const bueno = () => ({ ...sano(), productos: [...sano().productos, ...muchas(), ...monitores()] });
+  const malo  = () => { const idx = bueno(); for (const f of idx.productos) if (/^Monitor/.test(f[0])) f[5] = 0; return idx; };
   const correr = (idx, salida, previa) => {
     fs.writeFileSync(indice, JSON.stringify(idx));
     const args = ["--indice", indice, "--salida", salida];
