@@ -44,6 +44,7 @@ from lectores.red import BLOQUEOS, PAUSA, UA, BloqueoCloudflare, _desafio_cloudf
 from lectores.vtex import (API_VTEX, POR_PEDIDO_VTEX, categorias_vtex, item_vtex, json_vtex,  # noqa: F401
                            oferta_vtex)
 from lectores.woocommerce import _paginar_woocommerce  # noqa: F401
+import fila_indice as campo  # spec 070: cada campo de una fila por su nombre
 
 # Los nombres de antes de la spec 069, para los tests y scripts que los llaman asi.
 indexar_listados = _listados.leer
@@ -205,8 +206,8 @@ def sin_repetir_agregador(filas, agregadores):
     """Las filas del indice sin las de un agregador (ComparaYa) que repiten un aviso que llega directo de la tienda
     (Mercado Libre por su API incluido): el directo trae el precio y el stock del dia; el del agregador puede ser viejo.
     Conserva el orden."""
-    directas = {clave_aviso(f[2]) for f in filas if f[3] not in agregadores}
-    return [f for f in filas if f[3] not in agregadores or clave_aviso(f[2]) not in directas]
+    directas = {clave_aviso(campo.url(f)) for f in filas if campo.tienda(f) not in agregadores}
+    return [f for f in filas if campo.tienda(f) not in agregadores or clave_aviso(campo.url(f)) not in directas]
 
 
 # Un precio de nueve cifras es el relleno que algunas tiendas dejan en avisos sin precio real (OnCity: $999.999.999). El mas
@@ -216,7 +217,7 @@ PRECIO_RELLENO = 100_000_000
 
 def sin_precio_de_relleno(filas):
     """Las filas del indice sin las de precio de relleno (>= $100.000.000), que torcian medianas y busquedas. Conserva el orden."""
-    return [f for f in filas if f[1] < PRECIO_RELLENO]
+    return [f for f in filas if campo.precio(f) < PRECIO_RELLENO]
 
 
 # --- Part number desde la ficha del producto (B3-bis) ----------------------------------------------------------
@@ -350,7 +351,7 @@ def leer_foto(carpeta):
         (carpeta / FOTO).unlink(missing_ok=True)
         return None
     return {"generado": str(datos.get("generado", "")),
-            "precios": {(f[3], f[2]): (f[0], f[1]) for f in datos.get("productos", []) if len(f) >= 4}}
+            "precios": {(campo.tienda(f), campo.url(f)): (campo.nombre(f), campo.precio(f)) for f in datos.get("productos", []) if len(f) >= 4}}
 
 
 def guardar_foto(carpeta, anterior):
@@ -359,7 +360,7 @@ def guardar_foto(carpeta, anterior):
     if not anterior:
         return None
     archivos.escribir_atomico(carpeta / FOTO, json.dumps({"generado": anterior.get("generado", ""), "productos": [
-        [f[0], f[1], f[2], f[3]] for f in anterior.get("productos", []) if len(f) >= 4]},
+        [campo.nombre(f), campo.precio(f), campo.url(f), campo.tienda(f)] for f in anterior.get("productos", []) if len(f) >= 4]},
         ensure_ascii=False, separators=(",", ":")))
     return leer_foto(carpeta)
 
@@ -425,8 +426,8 @@ def main(argv=None):
         """Las filas de un indice o de la foto, ya completas y sin las URL que hoy no pasan."""
         for fila in datos.get("productos", []):
             fila = list(fila)[:14] + FILA_VACIA[len(fila):]   # filas viejas: cada faltante con su valor (las bajas, vacias)
-            if url_valida(fila[2]):                           # un indice viejo no reintroduce una URL que hoy no pasa
-                fila[9] = fila[9] or modelo.modelo_de(fila[0])    # lo que vino de un catalogo se conserva
+            if url_valida(campo.url(fila)):                           # un indice viejo no reintroduce una URL que hoy no pasa
+                fila[campo.MODELO] = campo.modelo(fila) or modelo.modelo_de(campo.nombre(fila))    # lo que vino de un catalogo se conserva
                 yield fila
 
     previo, relevado = {}, {}
@@ -434,7 +435,7 @@ def main(argv=None):
     if INDICE.exists():
         anterior = json.loads(INDICE.read_text(encoding="utf-8"))
         for fila in filas_de(anterior):
-            previo.setdefault(fila[3], []).append(fila)
+            previo.setdefault(campo.tienda(fila), []).append(fila)
         # Cuando se relevo por ultima vez cada fuente. Lo que se reusa de una
         # fuente caida conserva esa hora: no es un precio de hoy. Un indice
         # anterior a este campo usa la fecha en que se genero.
@@ -698,7 +699,7 @@ def main(argv=None):
                     "" if b31 is None else b31,
                     puestos.get(it["url"], 0)]
             salida.append(fila)
-            if it.get("sku_tienda") and not fila[9]:
+            if it.get("sku_tienda") and not campo.modelo(fila):
                 por_confirmar.append((fila, it["sku_tienda"]))
         if bajaron:
             print("  " + VERDE + str(bajaron) + " bajaron de precio" + FIN)
@@ -770,7 +771,7 @@ def main(argv=None):
         print("  " + fuentes[clave]["nombre"].ljust(14) + str(n).rjust(6)
               + " productos  " + GRIS + nota + FIN)
     kb = INDICE.stat().st_size / 1024
-    bajaron = sum(1 for f in salida if len(f) > 6 and f[6])
+    bajaron = sum(1 for f in salida if len(f) > 6 and campo.antes(f))
     print("\n  " + VERDE + OK + FIN + " indice.json " + PUNTO + " " + str(len(salida))
           + " productos " + PUNTO + " " + format(kb, ".0f") + " KB")
     if repetidos:

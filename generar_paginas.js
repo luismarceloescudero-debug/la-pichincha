@@ -19,6 +19,7 @@ const Modos = require("./js/modos.js");
 const P = require("./js/pagina.js");
 
 const SITIO = require("./sitio.json");
+const Fila = require("./js/fila.js");    // spec 070: cada campo de una fila por su nombre
 const BASE_URL = SITIO.base_url;   // la direccion publica vive en sitio.json
 const MIN_COMPARABLES = 5;     // debajo de esto la pagina es fina: no se indexa
 const MIN_COMERCIOS = 2;       // con un solo comercio no hay comparacion (24/10: /precios/rtx-4060/, todo de revendedores de Mercado Libre)
@@ -54,7 +55,7 @@ function rotulo(q) {
 
 /* Lo que Analisis necesita de la "pagina": la busqueda sobre el indice, comercios y marcas. */
 function crearContexto(idx, { baseUrl = BASE_URL, ahora = new Date(), marcas = {} } = {}) {
-  const nombres = idx.productos.map(f => B.normalBusq(f[0]));
+  const nombres = idx.productos.map(f => B.normalBusq(Fila.nombre(f)));
   const otras = new Map();     // fila mas barata de un producto -> las demas tiendas con el mismo codigo
   const marcasRe = B.armarMarcasRe([...(marcas.primera || []), ...(marcas.conocida || [])]);
   return {
@@ -63,16 +64,16 @@ function crearContexto(idx, { baseUrl = BASE_URL, ahora = new Date(), marcas = {
     buscarTodo: q => {
       const c = B.filtroDe(q);
       if (!c) return [];
-      const comercio = f => f[4] || (idx.tiendas[f[3]] || {}).nombre || f[3];
+      const comercio = f => Fila.via(f) || (idx.tiendas[Fila.tienda(f)] || {}).nombre || Fila.tienda(f);
       const g = B.agruparPorModelo(B.unaPorUrl(idx.productos.filter((f, i) => c(nombres[i]))), comercio);
       for (const [f, resto] of g.otras) otras.set(f, resto);
       return g.filas;
     },
-    comercioDe: f => f[4] || (idx.tiendas[f[3]] || {}).nombre || f[3],
+    comercioDe: f => Fila.via(f) || (idx.tiendas[Fila.tienda(f)] || {}).nombre || Fila.tienda(f),
     // el mismo modelo en las otras tiendas y la fecha real del precio de cada aviso (para "Precio por tienda")
     otrasDe: f => otras.get(f) || [],
-    fechaDe: f => P.precioFecha((idx.tiendas[f[3]] || {}).relevado, idx.generado),
-    colorDe: f => (idx.tiendas[f[3]] || {}).color || "fh",
+    fechaDe: f => P.precioFecha((idx.tiendas[Fila.tienda(f)] || {}).relevado, idx.generado),
+    colorDe: f => (idx.tiendas[Fila.tienda(f)] || {}).color || "fh",
     marcaDe: nombre => B.marcaDe(nombre, marcasRe),
     nivelMarca: B.crearNivelMarca(marcas),
     pesos,
@@ -93,14 +94,14 @@ function filasOrdenadas(analisis, ctx) {
 }
 
 /* "precio del 8/10" si la fuente no se releva el dia de los precios (principio II). */
-const viejoDe = (f, ctx) => P.precioDel((ctx.idx.tiendas[f[3]] || {}).relevado, ctx.idx.generado);
+const viejoDe = (f, ctx) => P.precioDel((ctx.idx.tiendas[Fila.tienda(f)] || {}).relevado, ctx.idx.generado);
 
 function sellosHtml(f, ctx) {
   const s = [];
   const viejo = viejoDe(f, ctx);
   if (viejo) s.push(["ojo", viejo]);
-  if (f[6] > f[1]) s.push(["baja", `bajó ${Math.round((1 - f[1] / f[6]) * 100)}%`]);
-  s.push(...B.sellosDe(f[8]));
+  if (Fila.antes(f) > Fila.precio(f)) s.push(["baja", `bajó ${Math.round((1 - Fila.precio(f) / Fila.antes(f)) * 100)}%`]);
+  s.push(...B.sellosDe(Fila.sellos(f)));
   return s.map(([clase, texto]) => `<span class="sello ${clase}">${esc(texto)}</span>`).join(" ");
 }
 
@@ -109,10 +110,10 @@ function tambienEn(f, ctx) {
   const resto = (ctx.otras && ctx.otras.get(f)) || [];
   if (!resto.length) return "";
   const links = resto.map(o => {
-    const txt = `${esc(ctx.comercioDe(o))} ${pesos(o[1])}`;
-    if (!esUrl(o[2])) return txt;
-    const t = tienda(o[2]);
-    return `<a href="${t.href}" target="_blank" rel="${t.rel}" data-rubro="${esc(B.categoriaDe(o[0]) || "otro")}">${txt}</a>${t.sello}`;
+    const txt = `${esc(ctx.comercioDe(o))} ${pesos(Fila.precio(o))}`;
+    if (!esUrl(Fila.url(o))) return txt;
+    const t = tienda(Fila.url(o));
+    return `<a href="${t.href}" target="_blank" rel="${t.rel}" data-rubro="${esc(B.categoriaDe(Fila.nombre(o)) || "otro")}">${txt}</a>${t.sello}`;
   });
   return `<span class="mismo">También en ${links.join(" · ")}</span>`;
 }
@@ -120,16 +121,16 @@ function tambienEn(f, ctx) {
 /* Seccion "Precio por tienda": para cada opcion que lidera (mejor compra, mas barata...), el mismo modelo en cada tienda
    con el porcentaje contra la mas barata y lo que se ahorra contra la mas cara. Misma tabla que la Comparativa. */
 function enlaceTienda(f, texto, etiqueta) {
-  if (!esUrl(f[2])) return "—";
-  const t = tienda(f[2]);
-  return `<a href="${t.href}" target="_blank" rel="${t.rel}" aria-label="${esc(etiqueta)}" data-rubro="${esc(B.categoriaDe(f[0]) || "otro")}">${texto}</a>${t.sello}`;
+  if (!esUrl(Fila.url(f))) return "—";
+  const t = tienda(Fila.url(f));
+  return `<a href="${t.href}" target="_blank" rel="${t.rel}" aria-label="${esc(etiqueta)}" data-rubro="${esc(B.categoriaDe(Fila.nombre(f)) || "otro")}">${texto}</a>${t.sello}`;
 }
 function precioPorTiendaHtml(analisis, ctx) {
   const h = { esc, pesos, enlace: enlaceTienda };
   const hay = analisis.picks.some(p => p.porTienda && !p.porTienda.unico);
   // Si ninguna opcion esta en mas de un comercio no se repite la misma nota cuatro veces: una sola frase.
   const bloques = hay ? analisis.picks.filter(p => p.porTienda).map(p =>
-    `    <h3>${esc(p.rol)}: ${esc(p.m.f[0])}</h3>\n    ${A.tablaTiendasHtml(p.porTienda, { ...h, titulo: `${p.rol}: ${p.m.f[0]}` })}`).join("\n")
+    `    <h3>${esc(p.rol)}: ${esc(Fila.nombre(p.m.f))}</h3>\n    ${A.tablaTiendasHtml(p.porTienda, { ...h, titulo: `${p.rol}: ${Fila.nombre(p.m.f)}` })}`).join("\n")
     : `    <p class="sub pt-nota">Estas opciones están cada una en un solo comercio: no hay con qué comparar.</p>`;
   return `  <section>
     <h2>Precio por tienda</h2>
@@ -140,11 +141,11 @@ ${bloques}
 }
 
 function filaHtml(f, ctx) {
-  const nombre = (esUrl(f[2])
-    ? `<a href="${tienda(f[2]).href}" target="_blank" rel="${tienda(f[2]).rel}" data-rubro="${esc(B.categoriaDe(f[0]) || "otro")}">${esc(f[0])}</a>${tienda(f[2]).sello}`
-    : esc(f[0])) + tambienEn(f, ctx);
+  const nombre = (esUrl(Fila.url(f))
+    ? `<a href="${tienda(Fila.url(f)).href}" target="_blank" rel="${tienda(Fila.url(f)).rel}" data-rubro="${esc(B.categoriaDe(Fila.nombre(f)) || "otro")}">${esc(Fila.nombre(f))}</a>${tienda(Fila.url(f)).sello}`
+    : esc(Fila.nombre(f))) + tambienEn(f, ctx);
   return `<tr data-op><td>${nombre}</td>` +
-    `<td>${esc(ctx.comercioDe(f))}</td><td class="num">${pesos(f[1])}</td><td>${sellosHtml(f, ctx)}</td></tr>`;
+    `<td>${esc(ctx.comercioDe(f))}</td><td class="num">${pesos(Fila.precio(f))}</td><td>${sellosHtml(f, ctx)}</td></tr>`;
 }
 
 /* JSON para meter en un <script>: el "<" va escapado para que ningun texto cierre la etiqueta. */
@@ -194,13 +195,13 @@ function grafoDe(consulta, filas, analisis, ctx) {
   const base = ctx.baseUrl;
   const canonica = `${base}/precios/${consulta.slug}/`;
   const id = idsDelSitio(base);
-  const listados = filas.filter(f => esUrl(f[2])).slice(0, MAX_FILAS);
+  const listados = filas.filter(f => esUrl(Fila.url(f))).slice(0, MAX_FILAS);
   return { "@context": "https://schema.org", "@graph": [
     { "@type": "CollectionPage", "@id": `${canonica}#pagina`, url: canonica, name: `${rotulo(consulta.q)}: precios en Argentina`,
       inLanguage: "es-AR", isPartOf: { "@id": id.sitio }, about: { "@id": id.servicio },
       mainEntity: { "@id": `${canonica}#lista` }, breadcrumb: { "@id": `${canonica}#migas` } },
     { "@type": "ItemList", "@id": `${canonica}#lista`, name: `${rotulo(consulta.q)}: precios en Argentina`, numberOfItems: listados.length,
-      itemListElement: listados.map((f, i) => ({ "@type": "ListItem", position: i + 1, name: f[0], url: f[2],
+      itemListElement: listados.map((f, i) => ({ "@type": "ListItem", position: i + 1, name: Fila.nombre(f), url: Fila.url(f),
         ...(viejoDe(f, ctx) ? { description: viejoDe(f, ctx) } : {}) })) },
     { "@type": "BreadcrumbList", "@id": `${canonica}#migas`, itemListElement: [
       { "@type": "ListItem", position: 1, name: "La Pichincha", item: `${base}/` },
@@ -349,7 +350,7 @@ function renderPagina(consulta, analisis, ctx) {
   const filas = filasOrdenadas(analisis, ctx);
   const mostrar = filas.slice(0, MAX_FILAS);
   const resto = filas.length - mostrar.length;
-  const precios = comparables.map(f => f[1]);   // el rango es el de todo lo comparable, no solo de lo recomendado
+  const precios = comparables.map(f => Fila.precio(f));   // el rango es el de todo lo comparable, no solo de lo recomendado
   const desde = Math.min(...precios), hasta = Math.max(...precios);
   const mejor = analisis.picks[0].m.f;
   const comercios = analisis.comercios.length;
@@ -376,7 +377,7 @@ function renderPagina(consulta, analisis, ctx) {
 
   <section class="panel">
     <h2>Mejor compra</h2>
-    <p>${esUrl(mejor[2]) ? `<a href="${tienda(mejor[2]).href}" target="_blank" rel="${tienda(mejor[2]).rel}" data-rubro="${esc(B.categoriaDe(mejor[0]) || "otro")}"><b>${esc(mejor[0])}</b></a>${tienda(mejor[2]).sello}` : `<b>${esc(mejor[0])}</b>`} · ${esc(ctx.comercioDe(mejor))} · <b>${pesos(mejor[1])}</b> ${sellosHtml(mejor, ctx)}</p>
+    <p>${esUrl(Fila.url(mejor)) ? `<a href="${tienda(Fila.url(mejor)).href}" target="_blank" rel="${tienda(Fila.url(mejor)).rel}" data-rubro="${esc(B.categoriaDe(Fila.nombre(mejor)) || "otro")}"><b>${esc(Fila.nombre(mejor))}</b></a>${tienda(Fila.url(mejor)).sello}` : `<b>${esc(Fila.nombre(mejor))}</b>`} · ${esc(ctx.comercioDe(mejor))} · <b>${pesos(Fila.precio(mejor))}</b> ${sellosHtml(mejor, ctx)}</p>
     <p class="sub">${esc(analisis.picks[0].razon)}</p>
   </section>
 
@@ -436,18 +437,18 @@ function renderFeedPagina(consulta, analisis, ctx) {
   const rfc = isNaN(fecha) ? new Date().toUTCString() : fecha.toUTCString();
   const cuando = P.fechaHora(ctx.idx.generado);
   const mejor = analisis.picks[0].m.f;
-  const lista = [mejor, ...filasOrdenadas(analisis, ctx).filter(f => f !== mejor)].filter(f => esUrl(f[2])).slice(0, MAX_FEED_PAGINA);
+  const lista = [mejor, ...filasOrdenadas(analisis, ctx).filter(f => f !== mejor)].filter(f => esUrl(Fila.url(f))).slice(0, MAX_FEED_PAGINA);
   const items = lista.map(f => {
-    const baja = f[6] > f[1] ? Math.round((1 - f[1] / f[6]) * 100) : 0;
-    const titulo = `${f[0]}: ${pesos(f[1])}${baja ? ` (−${baja}%)` : ""} en ${ctx.comercioDe(f)}`;
+    const baja = Fila.antes(f) > Fila.precio(f) ? Math.round((1 - Fila.precio(f) / Fila.antes(f)) * 100) : 0;
+    const titulo = `${Fila.nombre(f)}: ${pesos(Fila.precio(f))}${baja ? ` (−${baja}%)` : ""} en ${ctx.comercioDe(f)}`;
     const desc = (f === mejor ? `Mejor compra. ${analisis.picks[0].razon} ` : "") +
-      (baja ? `Antes ${pesos(f[6])}, hoy ${pesos(f[1])}. ` : "") +
+      (baja ? `Antes ${pesos(Fila.antes(f))}, hoy ${pesos(Fila.precio(f))}. ` : "") +
       (viejoDe(f, ctx) ? `Ojo: ${viejoDe(f, ctx)}. ` : "") +
       `Precios del ${cuando}. Verificá en la tienda antes de comprar.`;   // la mediana ya va en la razon de la mejor compra
     return `    <item>
       <title>${esc(titulo)}</title>
-      <link>${esc(f[2])}</link>
-      <guid isPermaLink="false">${esc(f[2])}#${esc(f[1])}</guid>
+      <link>${esc(Fila.url(f))}</link>
+      <guid isPermaLink="false">${esc(Fila.url(f))}#${esc(Fila.precio(f))}</guid>
       <pubDate>${rfc}</pubDate>
       <description>${esc(desc)}</description>
     </item>`;
@@ -513,7 +514,7 @@ ${cuerpo}
 /* Lo que dice una pagina, resumido: sus comparables (nombre, precio y enlace). Si no cambia, el mapa del sitio conserva su
    fecha anterior (generar_paginas.py); antes las 201 URLs llevaban la fecha de cada corrida y Google deja de creerle. */
 function huella(analisis) {
-  const filas = ((analisis && analisis.base) || []).map(m => [m.f[0], m.f[1], m.f[2]]).sort((a, b) => String(a[2]).localeCompare(String(b[2])) || a[1] - b[1]);
+  const filas = ((analisis && analisis.base) || []).map(m => [Fila.nombre(m.f), Fila.precio(m.f), Fila.url(m.f)]).sort((a, b) => String(a[2]).localeCompare(String(b[2])) || a[1] - b[1]);
   return crypto.createHash("sha1").update(JSON.stringify(filas)).digest("hex").slice(0, 16);
 }
 
@@ -542,7 +543,7 @@ function main(argv) {
     const indexable = esIndexable(analisis);
     paginas.push({ slug: c.slug, q: c.q, indexable, huella: huella(analisis) });
     if (indexable) entradas.push({ q: c.q, slug: c.slug, grupo: (c.nota || "").split(":")[0] || "Otros",
-      desde: Math.min(...analisis.base.map(m => m.f[1])), comparables: analisis.base.length });
+      desde: Math.min(...analisis.base.map(m => Fila.precio(m.f))), comparables: analisis.base.length });
   }
   for (const { c, analisis } of analizadas) {
     const dir = path.join(salida, "precios", c.slug);

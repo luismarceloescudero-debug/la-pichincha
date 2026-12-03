@@ -19,6 +19,7 @@ const T = require("./js/titulo.js");
 const G = require("./generar_paginas.js");
 
 const SITIO = require("./sitio.json");
+const Fila = require("./js/fila.js");    // spec 070: cada campo de una fila por su nombre
 const BASE_URL = SITIO.base_url;
 const MAX_FEED = 20;
 const MAX_HOY = 18, EN_TARJETA = 5;   // 18 = tres lugares por categoria principal (15/11)
@@ -39,7 +40,7 @@ const cuando = iso => {
 };
 const horaDe = iso => /T\d{2}:\d{2}/.test(String(iso)) ? " (hora de Argentina)" : "";
 
-const comercioDe = (f, idx) => f[4] || (idx.tiendas[f[3]] || {}).nombre || f[3];
+const comercioDe = (f, idx) => Fila.via(f) || (idx.tiendas[Fila.tienda(f)] || {}).nombre || Fila.tienda(f);
 
 /* Una compra internacional no se esconde pero se rotula: puede pagar impuestos al llegar. */
 const comercioDeOferta = (o, idx) => comercioDe(o.f, idx) + (o.internacional ? " · compra internacional" : "");
@@ -48,7 +49,7 @@ const comercioDeOferta = (o, idx) => comercioDe(o.f, idx) + (o.internacional ? "
 function sinCaidas(idx, descartadas) {
   if (!Array.isArray(descartadas) || !descartadas.length) return idx;
   const caidas = new Set(descartadas);
-  return { ...idx, productos: idx.productos.filter(f => !caidas.has(f[2])) };
+  return { ...idx, productos: idx.productos.filter(f => !caidas.has(Fila.url(f))) };
 }
 
 function renderFeed(idx, { baseUrl = BASE_URL, max = MAX_FEED } = {}) {
@@ -58,18 +59,18 @@ function renderFeed(idx, { baseUrl = BASE_URL, max = MAX_FEED } = {}) {
   const dia = String(idx.generado).slice(0, 10);
   const items = O.destacadas(idx, max).map(o => {
     const f = o.f, pct = Math.round(o.off * 100);
-    const titulo = `${T.linea(f[0], { emoji: false })}: ${pesos(f[1])} (−${pct}%) en ${comercioDeOferta(o, idx)}`;
-    const desc = `${T.de(f[0]).completo}. ${C.ETIQUETA[o.categoria]}. ` + (o.modelo ? `Hoy ${pesos(f[1])}: ${O.textoContraModelo(o.modelo, pesos)}. `
-      : o.tipo === "seguimiento" ? `Lo seguimos hace pocos días: pasó de ${pesos(o.antes)} a ${pesos(f[1])} (ahorrás ${pesos(o.ahorro)}); todavía no tiene una semana de historial. `
-      : `Antes ${pesos(o.antes)}, hoy ${pesos(f[1])}: ahorrás ${pesos(o.ahorro)}. `) +
+    const titulo = `${T.linea(Fila.nombre(f), { emoji: false })}: ${pesos(Fila.precio(f))} (−${pct}%) en ${comercioDeOferta(o, idx)}`;
+    const desc = `${T.de(Fila.nombre(f)).completo}. ${C.ETIQUETA[o.categoria]}. ` + (o.modelo ? `Hoy ${pesos(Fila.precio(f))}: ${O.textoContraModelo(o.modelo, pesos)}. `
+      : o.tipo === "seguimiento" ? `Lo seguimos hace pocos días: pasó de ${pesos(o.antes)} a ${pesos(Fila.precio(f))} (ahorrás ${pesos(o.ahorro)}); todavía no tiene una semana de historial. `
+      : `Antes ${pesos(o.antes)}, hoy ${pesos(Fila.precio(f))}: ahorrás ${pesos(o.ahorro)}. `) +
       (o.cruce ? `Gama alta al precio de la gama media (${O.textoContra(o.contra, pesos)}). ` : "") +
       (o.nota ? o.nota[0].toUpperCase() + o.nota.slice(1) + ". " : "") +
-      (P.enlaceTienda(f[2]).afiliado ? "Enlace de afiliado. " : "") +
+      (P.enlaceTienda(Fila.url(f)).afiliado ? "Enlace de afiliado. " : "") +
       `Precios del ${cuando(idx.generado)}${horaDe(idx.generado)}. Verificá en la tienda antes de comprar.`;
     return `    <item>
       <title>${xml(titulo)}</title>
-      <link>${xml(P.enlaceTienda(f[2]).url)}</link>
-      <guid isPermaLink="false">${xml(f[2])}#${xml(dia)}</guid>
+      <link>${xml(P.enlaceTienda(Fila.url(f)).url)}</link>
+      <guid isPermaLink="false">${xml(Fila.url(f))}#${xml(dia)}</guid>
       <pubDate>${rfc}</pubDate>
       <description>${xml(desc)}</description>
     </item>`;
@@ -135,26 +136,26 @@ function renderHoy(idx, { baseUrl = BASE_URL, max = MAX_HOY, diaISO = String(idx
   const contra = o => o.modelo ? esc(O.textoContraModelo(o.modelo, G.pesos))
     : o.tipo === "seguimiento" ? "desde que lo seguimos, hace pocos días"
     : o.off > 0 ? `<s>${esc(G.pesos(o.antes))}</s>` : "";
-  const precio = (o, clase) => { const n = esc(G.pesos(o.f[1])).replace(/^\$/, "");
+  const precio = (o, clase) => { const n = esc(G.pesos(Fila.precio(o.f))).replace(/^\$/, "");
     return `<span class="${clase}"><span class="sig">$</span>${n}</span>`; };
-  const icono = o => T.svg(T.de(o.f[0]).tipo, "h-svg").replace('role="img"', 'aria-hidden="true"');
+  const icono = o => T.svg(T.de(Fila.nombre(o.f)).tipo, "h-svg").replace('role="img"', 'aria-hidden="true"');
   const heroe = sup ? `    <article class="h-super">
       <p class="h-cinta"><span aria-hidden="true">★</span> ${sup.off * 100 >= PISO_SUPER ? "Súper oferta" : "La mejor del día"} <span aria-hidden="true">★</span></p>
       <div class="h-cuerpo">
         ${pctReel(sup, "h-pct") || "<span></span>"}
         <span class="h-icono">${icono(sup)}</span>
-        <h2>${nombreReel(sup.f[0], esc)}</h2>
-        ${chipsReel(sup.f[0], esc)}
+        <h2>${nombreReel(Fila.nombre(sup.f), esc)}</h2>
+        ${chipsReel(Fila.nombre(sup.f), esc)}
         <p class="h-precio">${precio(sup, "h-ahora")}<span class="h-antes">${contra(sup)}</span></p>
         <p class="h-tienda">en <b>${esc(comercioDeOferta(sup, idx))}</b></p>
       </div>
     </article>` : "";
   const resto = ofertas.filter((o, i) => i !== s).slice(0, EN_TARJETA - 1);
-  const tarjeta = resto.map(o => `      <li>${pctReel(o, "h-pct") || '<span class="h-pct"></span>'}<span class="h-txt"><span class="h-fila"><span class="h-ico">${icono(o)}</span>${nombreReel(o.f[0], esc)}</span>` +
-    `${chipsReel(o.f[0], esc)}<span class="h-pre">${precio(o, "h-chico")} <span class="h-donde">en <b>${esc(comercioDeOferta(o, idx))}</b></span></span></span></li>`).join("\n");
+  const tarjeta = resto.map(o => `      <li>${pctReel(o, "h-pct") || '<span class="h-pct"></span>'}<span class="h-txt"><span class="h-fila"><span class="h-ico">${icono(o)}</span>${nombreReel(Fila.nombre(o.f), esc)}</span>` +
+    `${chipsReel(Fila.nombre(o.f), esc)}<span class="h-pre">${precio(o, "h-chico")} <span class="h-donde">en <b>${esc(comercioDeOferta(o, idx))}</b></span></span></span></li>`).join("\n");
   // Los enlaces de afiliado (P.enlaceTienda) llevan su rotulo y rel="sponsored"; el orden no cambia (principio II).
-  const enlace = o => { const e = P.enlaceTienda(o.f[2]);
-    return `<a class="oferta" data-rubro="ofertas" href="${esc(e.url)}" rel="${e.afiliado ? "sponsored noopener" : "noopener"}">${T.html(o.f[0], esc)}</a>` +
+  const enlace = o => { const e = P.enlaceTienda(Fila.url(o.f));
+    return `<a class="oferta" data-rubro="ofertas" href="${esc(e.url)}" rel="${e.afiliado ? "sponsored noopener" : "noopener"}">${T.html(Fila.nombre(o.f), esc)}</a>` +
       (e.afiliado ? ' <span class="rotulo">enlace de afiliado</span>' : ""); };
   // La lista completa (spec 060): la misma tarjeta de dos tonos que el cartel, con el enlace a la tienda en el nombre.
   // El precio de antes se tacha solo si es un precio de antes de verdad; contra el modelo o en seguimiento se dice contra que.
@@ -315,18 +316,18 @@ ${ofertas.length ? `    <ol class="h-lista todas">\n${lista}\n    </ol>` : `    
 function listaParaCanal(idx, max = 10) {
   return O.destacadas(idx, max).map(o => ({
     // titulo, chips y tipo (spec 044): el nombre legible que muestran el canal y la imagen; `nombre` sigue siendo el de la tienda
-    nombre: o.f[0], ...(({ titulo, prefijo, chips, tipo, emoji }) => ({ titulo, ...(prefijo ? { prefijo } : {}), chips, icono: tipo, emoji }))(T.de(o.f[0])), precio: o.f[1], antes: Math.round(o.antes), descuento: Math.round(o.off * 100),
+    nombre: Fila.nombre(o.f), ...(({ titulo, prefijo, chips, tipo, emoji }) => ({ titulo, ...(prefijo ? { prefijo } : {}), chips, icono: tipo, emoji }))(T.de(Fila.nombre(o.f))), precio: Fila.precio(o.f), antes: Math.round(o.antes), descuento: Math.round(o.off * 100),
     ...(o.modelo ? { contra: `bajo la mediana de otras ${o.modelo.tiendas} tiendas` }
       : o.tipo === "seguimiento" ? { contra: "desde que lo seguimos, hace pocos días" }
       : !o.off ? { sinRebaja: true } : {}),      // a precio de siempre: el mensaje muestra el producto sin inventar un −0 %
-    comercio: comercioDeOferta(o, idx), url: o.f[2], tipo: o.tipo, categoria: C.ETIQUETA[o.categoria],
+    comercio: comercioDeOferta(o, idx), url: Fila.url(o.f), tipo: o.tipo, categoria: C.ETIQUETA[o.categoria],
     ...(o.nivel ? { nivel: o.nivel } : {}),
-    tienda: o.f[3],
+    tienda: Fila.tienda(o.f),
     // la foto de la tienda para el Reel (spec 045) y la imagen de /hoy/ (spec 059): solo una direccion https sin comillas ni espacios
-    ...(/^https:\/\/[^\s"'()<>\\]+$/.test(o.f[7] || "") ? { imagen: o.f[7] } : {}),
-    ...(o.f[9] ? { modelo: o.f[9] } : {}),      // para que la guardia reconozca el mismo modelo en lo que se publica
+    ...(/^https:\/\/[^\s"'()<>\\]+$/.test(Fila.imagen(o.f) || "") ? { imagen: Fila.imagen(o.f) } : {}),
+    ...(Fila.modelo(o.f) ? { modelo: Fila.modelo(o.f) } : {}),      // para que la guardia reconozca el mismo modelo en lo que se publica
     // `url` queda como esta en el indice (verificar_ofertas.py la busca por ese valor); el canal abre `enlace`, con el afiliado.
-    ...(P.enlaceTienda(o.f[2]).afiliado ? { enlace: P.enlaceTienda(o.f[2]).url, afiliado: true } : {}) }));   // la fuente del indice: verificar_ofertas.py la verifica a su manera
+    ...(P.enlaceTienda(Fila.url(o.f)).afiliado ? { enlace: P.enlaceTienda(Fila.url(o.f)).url, afiliado: true } : {}) }));   // la fuente del indice: verificar_ofertas.py la verifica a su manera
 }
 
 function main(argv) {
@@ -343,7 +344,7 @@ function main(argv) {
   const candidatas = arg("candidatas", "");
   if (candidatas) {
     const n = parseInt(arg("max", "40"), 10) || 40;
-    fs.writeFileSync(candidatas, JSON.stringify({ ofertas: O.destacadas(idx, n).map(o => ({ url: o.f[2], nombre: o.f[0], precio: o.f[1], tienda: o.f[3] })) }), "utf8");
+    fs.writeFileSync(candidatas, JSON.stringify({ ofertas: O.destacadas(idx, n).map(o => ({ url: Fila.url(o.f), nombre: Fila.nombre(o.f), precio: Fila.precio(o.f), tienda: Fila.tienda(o.f) })) }), "utf8");
     console.log(`candidatas a verificar: ${Math.min(O.destacadas(idx, n).length, n)}`);
     return 0;
   }

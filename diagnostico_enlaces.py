@@ -25,6 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import indexar
 import verificar_ofertas as v
+import fila_indice as campo  # spec 070: cada campo de una fila por su nombre
 
 API_ML = v.API_ML
 DISPONIBILIDAD = re.compile(r'"availability"\s*:\s*"(?:https?://schema\.org/)?(\w+)"', re.I)
@@ -190,13 +191,13 @@ def probar_vtex(indice, por_tienda=3):
     """Lineas de texto: hasta `por_tienda` avisos de cada tienda VTEX que llega por ComparaYa, verificados por su API."""
     vistos = {}
     for f in indice.get("productos") or []:
-        host = urllib.parse.urlparse(f[2]).netloc
-        if f[3] == "comparaya" and f[2].rstrip("/").endswith("/p") and "mercadolibre" not in host                 and len(vistos.setdefault(host, [])) < por_tienda:
+        host = urllib.parse.urlparse(campo.url(f)).netloc
+        if campo.tienda(f) == "comparaya" and campo.url(f).rstrip("/").endswith("/p") and "mercadolibre" not in host                 and len(vistos.setdefault(host, [])) < por_tienda:
             vistos[host].append(f)
     lineas = ["### Tiendas VTEX por su API (desde este servidor)", ""]
     for host, filas in sorted(vistos.items()):
         for f in filas:
-            lineas.append(f"- {host}: {v.revisar_vtex(f[2], f[1])} (publicado {f[1]})")
+            lineas.append(f"- {host}: {v.revisar_vtex(campo.url(f), campo.precio(f))} (publicado {campo.precio(f)})")
     return lineas
 
 
@@ -260,8 +261,8 @@ def medir_vtex(indice, hosts=None, carpeta=None, hilos=6):
     dan, todas las que llegan por ComparaYa con URL de producto VTEX ("/slug/p")."""
     de_comparaya = {}
     for f in indice.get("productos") or []:
-        if f[3] == "comparaya" and f[2].rstrip("/").endswith("/p"):
-            de_comparaya.setdefault(urllib.parse.urlparse(f[2]).netloc.lower(), set()).add(_sin_variantes(f[2]))
+        if campo.tienda(f) == "comparaya" and campo.url(f).rstrip("/").endswith("/p"):
+            de_comparaya.setdefault(urllib.parse.urlparse(campo.url(f)).netloc.lower(), set()).add(_sin_variantes(campo.url(f)))
     # con las tiendas directas, ComparaYa ya no trae sus avisos repetidos: la lista sale tambien de tiendas.json
     directas = {urllib.parse.urlparse(t["base"]).netloc.lower() for t in v.leer(v.TIENDAS_JSON, {}).values()
                 if isinstance(t, dict) and (t.get("catalogo") or {}).get("tipo") == "vtex" and t.get("base")}

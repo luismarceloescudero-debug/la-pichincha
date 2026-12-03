@@ -15,6 +15,7 @@ const path = require("path");
 const B = require("./js/buscador.js");
 const A = require("./js/analisis.js");
 const G = require("./generar_paginas.js");
+const Fila = require("./js/fila.js");    // spec 070: cada campo de una fila por su nombre
 
 const MIN_COMPARABLES = 8, MIN_COMERCIOS = 2, TOPE = 150, A_EVALUAR = 600;
 
@@ -31,12 +32,12 @@ const slug = q => B.normal(q).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 function contexto(idx, { marcas = {}, ahora = new Date() } = {}) {
   const ctx = G.crearContexto(idx, { ahora, marcas });
-  ctx.nombres = idx.productos.map(f => B.normalBusq(f[0]));
+  ctx.nombres = idx.productos.map(f => B.normalBusq(Fila.nombre(f)));
   return ctx;
 }
 
 /* Los avisos que una consulta compara, como clave: dos consultas con la misma clave son la misma pagina. */
-const claveDe = a => a.base.map(m => m.f[2]).sort().join("|");
+const claveDe = a => a.base.map(m => Fila.url(m.f)).sort().join("|");
 
 function descubrir(ctx, { tope = TOPE, minComparables = MIN_COMPARABLES, minComercios = MIN_COMERCIOS, excluir = [] } = {}) {
   const { idx, nombres } = ctx;
@@ -49,9 +50,9 @@ function descubrir(ctx, { tope = TOPE, minComparables = MIN_COMPARABLES, minCome
     };
   })();
   idx.productos.forEach(f => {
-    const grupo = rubroDe(f[0]);
+    const grupo = rubroDe(Fila.nombre(f));
     if (!grupo) return;
-    const q = B.consultaDeOferta(String(f[0]), hay).trim().toLowerCase();
+    const q = B.consultaDeOferta(String(Fila.nombre(f)), hay).trim().toLowerCase();
     if (q.length < 2 || q.length > 60 || !q.includes(" ")) return;     // una palabra sola (monitor, notebook) no dice nada
     const c = cuentas.get(q) || { q, grupo, n: 0 };
     c.n++;

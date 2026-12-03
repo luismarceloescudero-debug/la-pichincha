@@ -15,13 +15,14 @@ import json
 import sys
 
 import archivos
+import fila_indice as campo  # spec 070: cada campo de una fila por su nombre
 
 TOPE_INDICE = 0.05    # no sacar mas del 5% del indice de una sola vez
 TOPE_TIENDA = 0.30    # ni mas del 30% de los productos de una tienda
 
 
 def _es_caida(f, caidas):
-    return isinstance(f, list) and len(f) > 2 and f[2] in caidas
+    return isinstance(f, list) and len(f) > 2 and campo.url(f) in caidas
 
 
 def _por_tienda(filas):
@@ -29,7 +30,7 @@ def _por_tienda(filas):
     cuentas = {}
     for f in filas:
         if isinstance(f, list) and len(f) > 3:
-            tienda = f[3]
+            tienda = campo.tienda(f)
             cuentas[tienda] = cuentas.get(tienda, 0) + 1
     return cuentas
 
