@@ -21,13 +21,14 @@ from pathlib import Path
 
 import historial
 import modelo
+import fila_indice as campo  # spec 070: cada campo de una fila por su nombre
 
 CAIDA_MAXIMA = 10  # puntos de cobertura
 
 
 def codigo_de(fila):
     """La columna `modelo` si el indice la trae; si no (indice viejo), se calcula del nombre."""
-    return fila[9] if len(fila) > 9 else modelo.modelo_de(fila[0])
+    return campo.modelo(fila) if len(fila) > 9 else modelo.modelo_de(campo.nombre(fila))
 
 
 def informe(filas):
@@ -36,7 +37,7 @@ def informe(filas):
     avisos_por_codigo = defaultdict(int)
     rubro_por_codigo = {}
     for f in filas:
-        rubro = modelo.rubro_de(f[0])
+        rubro = modelo.rubro_de(campo.nombre(f))
         if rubro is None:
             continue
         rubros[rubro]["avisos"] += 1
@@ -46,7 +47,7 @@ def informe(filas):
         rubros[rubro]["con_codigo"] += 1
         if codigo.startswith("~"):
             rubros[rubro]["por_firma"] += 1
-        tiendas_por_codigo[codigo].add(f[3])
+        tiendas_por_codigo[codigo].add(campo.tienda(f))
         avisos_por_codigo[codigo] += 1
         rubro_por_codigo[codigo] = rubro
     for codigo, tiendas in tiendas_por_codigo.items():
@@ -59,7 +60,7 @@ def informe(filas):
 
 def sellos_de_serie(filas):
     """Cuantos avisos llevan cada sello de la serie de precios (letras m, h, x de la columna sellos)."""
-    sellos = [f[8] for f in filas if len(f) > 8 and isinstance(f[8], str)]
+    sellos = [campo.sellos(f) for f in filas if len(f) > 8 and isinstance(campo.sellos(f), str)]
     return {"minimo30": sum("m" in s for s in sellos), "minimo90": sum("h" in s for s in sellos),
             "subio_antes": sum("x" in s for s in sellos)}
 

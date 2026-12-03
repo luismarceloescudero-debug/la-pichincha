@@ -17,6 +17,7 @@ const G = require("./generar_paginas.js");
 const SITIO = require("./sitio.json");
 const P = require("./js/pagina.js");
 const Buscadas = require("./js/buscadas.js");   // el minimo y la ventana de «lo mas buscado»: la politica y el codigo dicen lo mismo
+const Fila = require("./js/fila.js");    // spec 070: cada campo de una fila por su nombre
 
 const BASE_URL = G.BASE_URL;
 const esc = G.esc;
@@ -36,7 +37,7 @@ const ORDEN = ["fallo", "pausa", "sin-datos", "atrasada", "baja", "ok"];
 function estadoFuentes(idx, salud) {
   const medido = salud && salud.fecha === idx.generado ? salud.fuentes || {} : {};
   const avisos = {};
-  for (const f of idx.productos || []) avisos[f[3]] = (avisos[f[3]] || 0) + 1;
+  for (const f of idx.productos || []) avisos[Fila.tienda(f)] = (avisos[Fila.tienda(f)] || 0) + 1;
   const filas = Object.entries(idx.tiendas || {}).map(([clave, t]) => {
     // Los indices anteriores a tiendas.relevado no la traen: si la fuente tiene avisos, son del indice.
     const relevado = t.relevado || (avisos[clave] ? idx.generado : null);

@@ -32,6 +32,7 @@ from datetime import date
 from pathlib import Path
 
 from indexar import robots_permite
+import fila_indice as campo  # spec 070: cada campo de una fila por su nombre
 
 TAVILY_URL = "https://api.tavily.com/search"
 FIRECRAWL_URL = "https://api.firecrawl.dev/v2/scrape"
@@ -114,11 +115,11 @@ def conocidas(indice, tiendas=None):
     llega por el agregador); tiendas.json suma las que hoy no tienen filas (por ejemplo una bloqueada)."""
     urls, doms = set(), {}
     for f in indice.get("productos", []):
-        if len(f) >= 4 and isinstance(f[2], str) and f[2].startswith("http"):
-            urls.add(normalizar(f[2]))
-            d = dominio(f[2])
+        if len(f) >= 4 and isinstance(campo.url(f), str) and campo.url(f).startswith("http"):
+            urls.add(normalizar(campo.url(f)))
+            d = dominio(campo.url(f))
             if doms.get(d) in (None, "comparaya"):  # la fuente directa gana a la del agregador
-                doms[d] = f[3]
+                doms[d] = campo.tienda(f)
     for clave, t in (tiendas or {}).items():
         if isinstance(t, dict) and t.get("base"):
             doms.setdefault(dominio(t["base"]), clave)

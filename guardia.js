@@ -14,6 +14,7 @@ const fs = require("fs");
 const B = require("./js/buscador.js");
 const C = require("./js/categorias.js");
 const O = require("./js/ofertas.js");
+const Fila = require("./js/fila.js");    // spec 070: cada campo de una fila por su nombre
 
 const MIN_DESTACADAS = 10;     // menos que esto en el resumen es que algo filtro de mas
 // Version de las reglas de que es una oferta: si cambia, la cantidad de ofertas por categoria no se compara con la corrida
@@ -30,7 +31,7 @@ function medir(idx) {
   const categorias = Object.fromEntries(C.ORDEN.map(c => [c, { avisos: 0, pasan: 0, sinDatos: 0, ofertas: 0 }]));
   for (const f of productos) {
     if (B.esUsado(f)) continue;
-    const g = C.evaluar(f[0], ref), c = categorias[g.categoria];
+    const g = C.evaluar(Fila.nombre(f), ref), c = categorias[g.categoria];
     c.avisos++;
     if (g.pasa) c.pasan++;
     else if (/^sin dato/.test(g.motivo || "")) c.sinDatos++;
@@ -39,7 +40,7 @@ function medir(idx) {
   // las tres señales del resumen del dia: baja propia, el mismo modelo mas barato que en otras tiendas y tachado (spec 035)
   for (const f of new Set([...r.propias, ...r.contraModelo.keys(), ...r.publicadas])) categorias[r.gama.get(f).categoria].ofertas++;
   return { reglas: REGLAS, generado: idx.generado || "", historial: (idx.historial || {}).inicio || "", productos: productos.length,
-           bajasPropias: productos.filter(f => (f[6] || 0) > 0).length, destacadas: O.destacadas(idx, 40).length,
+           bajasPropias: productos.filter(f => (Fila.antes(f) || 0) > 0).length, destacadas: O.destacadas(idx, 40).length,
            categorias };
 }
 

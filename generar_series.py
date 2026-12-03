@@ -25,6 +25,7 @@ from datetime import date
 from pathlib import Path
 
 import serie
+import fila_indice as campo  # spec 070: cada campo de una fila por su nombre
 
 FRAGMENTOS = 64
 VERSION = 1
@@ -105,7 +106,7 @@ def generar(indice, carpeta, salida):
     base = serie.inicio(series)
     fragmentos = {}
     for f in datos.get("productos", []):
-        precio, url, tienda = f[1], f[2], f[3]
+        precio, url, tienda = campo.precio(f), campo.url(f), campo.tienda(f)
         tramo = recorte(series.get((tienda, url), []), hasta)
         if not tramo:
             continue

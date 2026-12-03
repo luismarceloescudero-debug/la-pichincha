@@ -15,6 +15,7 @@ import sys
 import unicodedata
 from datetime import date
 from pathlib import Path
+import fila_indice as campo  # spec 070: cada campo de una fila por su nombre
 
 RUTA = Path(__file__).resolve().parent / "datos" / "ganadores.json"
 CATEGORIAS = ("smartphone", "notebook", "monitor", "gpu", "procesador", "ssd", "auriculares")
@@ -122,7 +123,7 @@ def main(argv=None):
         filas = cobertura(datos, indice)
         for cat, mod, n in filas:
             print(f"{cat:12} {mod:40} {n:5} avisos")
-        print(f"{sum(1 for f in filas if f[2])} de {len(filas)} ganadores estan en el indice; {sum(f[2] for f in filas)} avisos")
+        print(f"{sum(1 for f in filas if campo.url(f))} de {len(filas)} ganadores estan en el indice; {sum(campo.url(f) for f in filas)} avisos")
     return 0
 
 

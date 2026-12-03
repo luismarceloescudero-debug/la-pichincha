@@ -12,6 +12,7 @@ import hashlib
 import html
 import re
 import unicodedata
+import fila_indice as campo  # spec 070: cada campo de una fila por su nombre
 
 RUBROS = ("ram", "ssd", "gpu", "mb")
 
@@ -363,13 +364,13 @@ def separar_familias(filas):
     """Saca el codigo de los equipos que lo comparten con otra configuracion: ese codigo es de la familia, no un modelo."""
     grupos = {}
     for f in filas:
-        if f[9] and _es_equipo(f[0]):
-            grupos.setdefault(f[9], []).append(f)
+        if campo.modelo(f) and _es_equipo(campo.nombre(f)):
+            grupos.setdefault(campo.modelo(f), []).append(f)
     for grupo in grupos.values():
-        confs = [configuracion(f[0]) for f in grupo]
+        confs = [configuracion(campo.nombre(f)) for f in grupo]
         if any(_distintas(a, b) for i, a in enumerate(confs) for b in confs[i + 1:]):
             for f in grupo:
-                f[9] = ""
+                f[campo.MODELO] = ""
     return filas
 
 
@@ -395,11 +396,11 @@ def confirmar_codigos_de_tienda(filas, candidatos):
         return filas
     tiendas_de = {}
     for f in filas:
-        for t in set(_TOKEN.findall(normalizar(f[0]).upper())) | ({f[9]} if f[9] else set()):
-            tiendas_de.setdefault(t.rstrip("."), set()).add(f[3])
+        for t in set(_TOKEN.findall(normalizar(campo.nombre(f)).upper())) | ({campo.modelo(f)} if campo.modelo(f) else set()):
+            tiendas_de.setdefault(t.rstrip("."), set()).add(campo.tienda(f))
     for f, codigo in candidatos:
-        if not f[9] and tiendas_de.get(codigo, set()) - {f[3]}:
-            f[9] = codigo
+        if not campo.modelo(f) and tiendas_de.get(codigo, set()) - {campo.tienda(f)}:
+            f[campo.MODELO] = codigo
     return filas
 
 
@@ -412,31 +413,31 @@ def completar_con_conocidos(filas):
        identificador derivado (empieza con "~"). Dos part numbers distintos en una firma no se mezclan.
     Deja las filas como estaban si no hay nada que completar. Los "~" de una corrida anterior se recalculan."""
     for f in filas:
-        if isinstance(f[9], str) and f[9].startswith("~"):
-            f[9] = ""
+        if isinstance(campo.modelo(f), str) and campo.modelo(f).startswith("~"):
+            f[campo.MODELO] = ""
     conocidos = {}
     for f in filas:
-        if f[9]:
-            conocidos.setdefault(f[9], set()).add(_clase(f[0]))
+        if campo.modelo(f):
+            conocidos.setdefault(campo.modelo(f), set()).add(_clase(campo.nombre(f)))
     if conocidos:
         for f in filas:
-            if f[9] or bloqueado_para_agrupar(f[0]):
+            if campo.modelo(f) or bloqueado_para_agrupar(campo.nombre(f)):
                 continue
             # un codigo solo se le asigna a un aviso de la misma clase: la notebook que nombra el SSD que trae no es ese SSD
-            halladas = {c for c in (t.upper().rstrip(".") for t in _TOKEN.findall(normalizar(f[0]))) if c in conocidos
-                        and _clase(f[0]) in conocidos[c]}
+            halladas = {c for c in (t.upper().rstrip(".") for t in _TOKEN.findall(normalizar(campo.nombre(f)))) if c in conocidos
+                        and _clase(campo.nombre(f)) in conocidos[c]}
             if len(halladas) == 1:
-                f[9] = halladas.pop()
+                f[campo.MODELO] = halladas.pop()
     por_firma = {}
     for f in filas:
-        r = firma_de(f[0])
+        r = firma_de(campo.nombre(f))
         if r:
             por_firma.setdefault(r[1], []).append(f)
     for firma, grupo in por_firma.items():
-        sueltos = [f for f in grupo if not f[9]]
+        sueltos = [f for f in grupo if not campo.modelo(f)]
         if not sueltos:
             continue
-        codigos = {f[9] for f in grupo if f[9]}
+        codigos = {campo.modelo(f) for f in grupo if campo.modelo(f)}
         if len(codigos) == 1:
             codigo = next(iter(codigos))
         elif not codigos and len(grupo) >= 2:
@@ -444,5 +445,5 @@ def completar_con_conocidos(filas):
         else:
             continue
         for f in sueltos:
-            f[9] = codigo
+            f[campo.MODELO] = codigo
     return separar_familias(filas)
