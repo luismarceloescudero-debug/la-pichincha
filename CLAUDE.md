@@ -1,4 +1,4 @@
-# La Pichincha — comparador de precios (RAM COTIZACIONES)
+# La Pichincha — comparador de precios (carpeta `Desktop\ESCRITORIO\NO TOCAR\la-pichincha`)
 
 Reglas propias del proyecto. Las globales (idioma, merge de PRs, FCC, limpieza) estan en
 `~/.claude/CLAUDE.md`.

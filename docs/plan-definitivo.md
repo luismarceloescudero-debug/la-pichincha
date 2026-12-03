@@ -281,7 +281,7 @@ Otros: Black Friday 20/11, reel (espera el OK), AAIP antes de juntar correos, `I
 
 **Reglas para que no se corte:**
 
-1. **Al empezar**: leer `privado/continuidad.md` (carpeta principal `C:\Users\Usuario\Downloads\RAM COTIZACIONES`; no se commitea y no lleva secretos) y los issues abiertos del repo privado de correo.
+1. **Al empezar**: leer `privado/continuidad.md` (carpeta principal `C:\Users\Usuario\Desktop\ESCRITORIO\NO TOCAR\la-pichincha`; no se commitea y no lleva secretos) y los issues abiertos del repo privado de correo.
 2. **Un PR, un worktree.** Rama nueva desde `origin/main`. Primer commit: el test que falla. Despues, commits chicos por bloque. Mensajes sin tildes ni eñes.
 3. **Despues de cada bloque**, tres lineas en `privado/continuidad.md`: que PR esta abierto, que falta, que comando sigue. Si la sesion se corta, la siguiente arranca de ahi sin rehacer nada.
 4. **Lo mecanico va a subagentes en segundo plano** (correr las suites, medir Lighthouse 3 veces, capturas antes y despues, buscar todos los usos de una funcion). La sesion principal lee solo el resumen y verifica lo importante con el codigo real. Nunca dos escribiendo los mismos archivos.
