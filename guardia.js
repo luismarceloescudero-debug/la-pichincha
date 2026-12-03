@@ -21,6 +21,8 @@ const MIN_DESTACADAS = 10;     // menos que esto en el resumen es que algo filtr
 const REGLAS = "054";
 const SALTO_SIN_DATOS = 0.10;  // puntos que puede subir el "sin datos" de una categoria de un dia para otro
 const MIN_AVISOS = 20;         // con menos avisos en la categoria, un porcentaje no dice nada
+const MIN_OFERTAS_AYER = 5;     // «sin ofertas hoy» solo es alarma si ayer habia al menos estas (spec 073: PCs completas oscila
+                                // entre 0 y 2 por dia y pasar de 1 a 0 frenaba Telegram; issue #320, E13)
 
 function medir(idx) {
   const productos = idx.productos || [];
@@ -76,7 +78,7 @@ function alarmas(m, previa) {
   for (const c of C.ORDEN) {
     const a = m.categorias[c], b = previa && previa.categorias && previa.categorias[c];
     if (!a || !b) continue;
-    if (!sinBajasPropias && b.ofertas > 0 && a.ofertas === 0 && previa.reglas === m.reglas)
+    if (!sinBajasPropias && b.ofertas >= MIN_OFERTAS_AYER && a.ofertas === 0 && previa.reglas === m.reglas)
       lista.push(`${C.ETIQUETAS[c]}: sin ofertas hoy (ayer ${b.ofertas}).`);
     if (a.avisos >= MIN_AVISOS && b.avisos >= MIN_AVISOS) {
       const hoy = pct(a.sinDatos, a.avisos), antes = pct(b.sinDatos, b.avisos);
@@ -138,5 +140,5 @@ function main(argv) {
   return 3;
 }
 
-module.exports = { medir, alarmas, repetidas, base, main, MIN_DESTACADAS };
+module.exports = { medir, alarmas, repetidas, base, main, MIN_DESTACADAS, MIN_OFERTAS_AYER };
 if (require.main === module) process.exitCode = main(process.argv.slice(2));
