@@ -12,6 +12,7 @@
   const B = typeof module === "object" && module.exports ? require("./buscador.js") : raiz.Buscador;
   const P = typeof module === "object" && module.exports ? require("./premium.js") : raiz.Premium;
   const C = typeof module === "object" && module.exports ? require("./categorias.js") : raiz.Categorias;
+  const Fila = typeof module === "object" && module.exports ? require("./fila.js") : raiz.Fila;
   const O = () => typeof module === "object" && module.exports ? require("./ofertas.js") : raiz.Ofertas;   // al usarlo: en la pagina se carga despues
 
   const MODOS = [
@@ -38,8 +39,6 @@
   const migrarModo = v => esModo(v) ? v : MODO_BASE;
   const migrarSecundario = v => esSecundario(v) ? v : SECUNDARIO_BASE;
 
-  const esInternacional = f => typeof f[8] === "string" && f[8].includes("i");
-
   /* Lo que se calcula una vez por indice: la referencia de generaciones, la gama de cada titulo y las ofertas. */
   /* Las ofertas se calculan recien cuando un modo las pide (en 25 mil avisos son ~1,4 s): `calculadas` es el resultado de
      calcularOfertas si la pagina ya lo tiene, y si no se calcula aca. */
@@ -54,14 +53,14 @@
       const of = (typeof calculadas === "function" ? calculadas() : calculadas) || O().calcularOfertas(idx);
       ofertas = new Map();
       const pone = (f, razon) => {
-        const e = ofertas.get(f[2]) || ofertas.set(f[2], { g: (of.gama || of.categorias).get(f), razones: [] }).get(f[2]);
+        const e = ofertas.get(Fila.url(f)) || ofertas.set(Fila.url(f), { g: (of.gama || of.categorias).get(f), razones: [] }).get(Fila.url(f));
         e.razones.push(razon);
       };
       const O_ = O(), pesos = n => "$" + Math.round(n).toLocaleString("es-AR");
-      for (const f of of.propias) pone(f, { tipo: "baja", off: 1 - f[1] / f[6], texto: `bajó ${Math.round((1 - f[1] / f[6]) * 100)}% contra su precio más bajo de los 30 días anteriores` });
-      for (const f of of.publicadas) pone(f, { tipo: "rebaja", off: 1 - f[1] / f[5], texto: `${Math.round((1 - f[1] / f[5]) * 100)}% bajo el precio de lista de la tienda` });
+      for (const f of of.propias) pone(f, { tipo: "baja", off: 1 - Fila.precio(f) / Fila.antes(f), texto: `bajó ${Math.round((1 - Fila.precio(f) / Fila.antes(f)) * 100)}% contra su precio más bajo de los 30 días anteriores` });
+      for (const f of of.publicadas) pone(f, { tipo: "rebaja", off: 1 - Fila.precio(f) / Fila.lista(f), texto: `${Math.round((1 - Fila.precio(f) / Fila.lista(f)) * 100)}% bajo el precio de lista de la tienda` });
       for (const [f, c] of of.contraModelo || []) pone(f, { tipo: "modelo", off: c.off, texto: O_.textoContraModelo(c, pesos) });
-      for (const [f, c] of of.cruceGen || []) pone(f, { tipo: "generacion", off: Math.max(0, 1 - f[1] / c.mediana), texto: O_.textoCruceGen(c, pesos) });
+      for (const [f, c] of of.cruceGen || []) pone(f, { tipo: "generacion", off: Math.max(0, 1 - Fila.precio(f) / c.mediana), texto: O_.textoCruceGen(c, pesos) });
       return ofertas;
     };
     /* Para ordenar: usa las ofertas si ya estan (las calcula un Web Worker, spec 054) y si no vale 0. Calcularlas aca frenaba
@@ -83,41 +82,41 @@
   const premiumDe = (nombre, ctx) => ctx.premium(nombre).puntos;
 
   /* Recomendacion: pasa el piso de gama, marca reconocida y no esta muy por debajo del resto. */
-  const enRecomendacion = (f, ctx, med) => ctx.gama(f[0]).pasa && ctx.nivelMarca(f[0]) >= 1 && !B.pisoDeGama(f[1], ctx.nivelMarca(f[0]), med);
+  const enRecomendacion = (f, ctx, med) => ctx.gama(Fila.nombre(f)).pasa && ctx.nivelMarca(Fila.nombre(f)) >= 1 && !B.pisoDeGama(Fila.precio(f), ctx.nivelMarca(Fila.nombre(f)), med);
 
   /* La mayor baja de un aviso: la mejor de sus razones de oferta (0 si no es una oferta). Lee las ofertas del indice. */
-  const bajaDe = (f, ctx) => { const e = (ctx.ofertasYa || ctx.ofertas)(); const r = e && e.get(f[2]); return r ? Math.max(...r.razones.map(x => x.off || 0)) : 0; };
+  const bajaDe = (f, ctx) => { const e = (ctx.ofertasYa || ctx.ofertas)(); const r = e && e.get(Fila.url(f)); return r ? Math.max(...r.razones.map(x => x.off || 0)) : 0; };
 
   /* Las filas que entran en un modo. med es la mediana de lo comparable de la busqueda. El piso de gama SE MANTIENE (decision
      del dueño, spec 014): 4 GB de RAM o 64 GB de almacenamiento no alcanzan hoy y, por ser lo mas barato, parecerian una falsa oferta. */
   function filtrar(filas, modo, ctx, med) {
     const niv = ctx.nivelMarca;
-    if (modo === "super") { const of = ctx.ofertas(); return filas.filter(f => { const e = of.get(f[2]); return e && e.g.pasa; }); }
-    if (modo === "primera") return filas.filter(f => ctx.premium(f[0]).premium);
+    if (modo === "super") { const of = ctx.ofertas(); return filas.filter(f => { const e = of.get(Fila.url(f)); return e && e.g.pasa; }); }
+    if (modo === "primera") return filas.filter(f => ctx.premium(Fila.nombre(f)).premium);
     return filas.filter(f => enRecomendacion(f, ctx, med));
   }
 
   /* «Mejor oferta entre lo mejor»: primero el nivel (premium, despues lo que pasa el minimo de su gama, despues el resto),
      dentro del nivel lo mas nuevo, despues la mayor baja contra el mismo modelo (o propia o publicada) y, a igual baja, el
      puntaje premium. */
-  const nivelDe = (f, ctx) => ctx.premium(f[0]).premium ? 2 : ctx.gama(f[0]).pasa && ctx.gama(f[0]).nivel ? 1 : 0;
+  const nivelDe = (f, ctx) => ctx.premium(Fila.nombre(f)).premium ? 2 : ctx.gama(Fila.nombre(f)).pasa && ctx.gama(Fila.nombre(f)).nivel ? 1 : 0;
   function porMejor(ctx) {
-    return (a, b) => (nivelDe(b, ctx) - nivelDe(a, ctx)) || (novedadDe(b[0], ctx.ref) - novedadDe(a[0], ctx.ref) || 0)
-      || (bajaDe(b, ctx) - bajaDe(a, ctx)) || (premiumDe(b[0], ctx) - premiumDe(a[0], ctx))
+    return (a, b) => (nivelDe(b, ctx) - nivelDe(a, ctx)) || (novedadDe(Fila.nombre(b), ctx.ref) - novedadDe(Fila.nombre(a), ctx.ref) || 0)
+      || (bajaDe(b, ctx) - bajaDe(a, ctx)) || (premiumDe(Fila.nombre(b), ctx) - premiumDe(Fila.nombre(a), ctx))
       || ((ctx.tiendasDe ? ctx.tiendasDe(b) - ctx.tiendasDe(a) : 0));   // idea #11: a igual todo, el modelo que se puede comparar en mas tiendas
   }
 
-  /* Baja de una ventana (7 o 31 dias) de la columna `pos` del indice, como fraccion (20 = 0,2). Sin dato (historia corta) vale 0: no se ordena por algo que no se afirma. */
-  const bajaDeVentana = (f, pos) => (typeof f[pos] === "number" && f[pos] > 0 ? f[pos] / 100 : 0);
+  /* Baja de una ventana (7 o 31 dias) de la fila del indice, como fraccion (20 = 0,2). Sin dato (historia corta) vale 0: no se ordena por algo que no se afirma. */
+  const bajaDeVentana = (f, lector) => { const v = lector(f); return typeof v === "number" && v > 0 ? v / 100 : 0; };
 
   function ordenar(filas, secundario, ctx) {
-    const clave = secundario === "novedades" ? f => novedadDe(f[0], ctx.ref)
-      : secundario === "premium" ? f => premiumDe(f[0], ctx)
-      : secundario === "baja" ? f => (f[6] > f[1] ? 1 - f[1] / f[6] : 0)
-      : secundario === "baja7" ? f => bajaDeVentana(f, 11)
-      : secundario === "baja31" ? f => bajaDeVentana(f, 12) : () => 0;
+    const clave = secundario === "novedades" ? f => novedadDe(Fila.nombre(f), ctx.ref)
+      : secundario === "premium" ? f => premiumDe(Fila.nombre(f), ctx)
+      : secundario === "baja" ? f => (Fila.antes(f) > Fila.precio(f) ? 1 - Fila.precio(f) / Fila.antes(f) : 0)
+      : secundario === "baja7" ? f => bajaDeVentana(f, Fila.baja7)
+      : secundario === "baja31" ? f => bajaDeVentana(f, Fila.baja31) : () => 0;
     const extra = secundario === "mejor" ? porMejor(ctx) : () => 0;
-    const cmp = (a, b) => (esInternacional(a) - esInternacional(b)) || extra(a, b) || (clave(b) - clave(a)) || (b[1] - a[1]);
+    const cmp = (a, b) => (Fila.esInternacional(a) - Fila.esInternacional(b)) || extra(a, b) || (clave(b) - clave(a)) || (Fila.precio(b) - Fila.precio(a));
     return [...filas].sort(cmp);
   }
 
