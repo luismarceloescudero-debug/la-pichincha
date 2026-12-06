@@ -135,7 +135,7 @@ function buscarTodo(q) {
   const coincide = Buscador.filtroDe(q);
   if (!IDX || !coincide) return [];
   // Los nombres normalizados se calculan una sola vez por indice cargado.
-  const N = IDX._n || (IDX._n = IDX.productos.map(f => normalBusq(f[0])));
+  const N = IDX._n || (IDX._n = IDX.productos.map(f => normalBusq(Fila.nombre(f))));
   const halla = [];
   IDX.productos.forEach((f, i) => { if (coincide(N[i])) halla.push(f); });
   const g = Buscador.agruparPorModelo(Buscador.unaPorUrl(halla), comercioDe);          // el aviso que llega directo y por ComparaYa, una vez
@@ -147,7 +147,7 @@ function buscarTodo(q) {
 function hayResultados(q) {
   const coincide = Buscador.filtroDe(q);
   if (!IDX || !coincide) return false;
-  const N = IDX._n || (IDX._n = IDX.productos.map(f => normalBusq(f[0])));
+  const N = IDX._n || (IDX._n = IDX.productos.map(f => normalBusq(Fila.nombre(f))));
   return N.some(coincide);
 }
 
@@ -212,10 +212,10 @@ function pintarResultados(q) {
   // comparables, para que la mediana y el orden digan lo mismo que las pestañas.
   fijarConsulta(q);
   const A = ANALISIS;
-  pintarAfuera(q, A && A.picks[0] ? { precio: A.picks[0].m.f[1], tienda: comercioDe(A.picks[0].m.f) } : null,
+  pintarAfuera(q, A && A.picks[0] ? { precio: Fila.precio(A.picks[0].m.f), tienda: comercioDe(A.picks[0].m.f) } : null,
     Importar.buscarAfueraHtml(q, { esc, icono }));
   const conjunto = A ? [...A.base, ...A.internacionales].map(m => m.f) : crudo;
-  const med = A ? A.med : mediana(crudo.map(f => f[1]));
+  const med = A ? A.med : mediana(crudo.map(f => Fila.precio(f)));
   // Se filtra la lista, no el analisis: la mediana de arriba sigue siendo la de todos los comparables.
   const cm = ctxModos();
   const F = Buscador.filtrarGrupos(conjunto, OTRAS, FILTROS, n => cm.premium(n).premium);
@@ -237,8 +237,8 @@ function pintarResultados(q) {
     return;
   }
 
-  const fuentes = new Set(r.map(f => f[3]));
-  const nPremium = r.filter(f => cm.premium(f[0]).premium).length;
+  const fuentes = new Set(r.map(f => Fila.tienda(f)));
+  const nPremium = r.filter(f => cm.premium(Fila.nombre(f)).premium).length;
   const afuera = A ? A.total - A.base.length - A.internacionales.length : 0;
   const nInt = A ? A.internacionales.length : 0;
   est.innerHTML = (enModo.length > r.length ? `Mostrando ${r.length} de ${enModo.length}` : Buscador.textoConteo(r.length, avisosDe(r)))
@@ -252,7 +252,7 @@ function pintarResultados(q) {
     `<div class="puente">
       <div class="p-txt">
         <span class="p-tit">${icono("balanza")} Armamos la comparación para «${esc(q.trim())}»</span>
-        <span>Mejor compra: <b>${esc(Titulo.linea(A.picks[0].m.f[0], { emoji: false }))}</b> · ${pesos(A.picks[0].m.f[1])} · ${esc(comercioDe(A.picks[0].m.f))}${Buscador.plusDe(A.picks[0].m.f[8]).map(t => ` · ＋ ${t}`).join("")}</span>
+        <span>Mejor compra: <b>${esc(Titulo.linea(Fila.nombre(A.picks[0].m.f), { emoji: false }))}</b> · ${pesos(Fila.precio(A.picks[0].m.f))} · ${esc(comercioDe(A.picks[0].m.f))}${Buscador.plusDe(Fila.sellos(A.picks[0].m.f)).map(t => ` · ＋ ${t}`).join("")}</span>
       </div>
       <div class="botones">
         <button class="acc" data-ir-vista="comparativa">${icono("balanza")} Comparativa</button>
@@ -263,45 +263,45 @@ function pintarResultados(q) {
     `<div class="puente suave"><span>Esta categoría también tiene análisis a fondo: specs de fábrica y garantía real.</span>
       <button class="acc" data-ir-cat="${cat.id}">Ver el análisis curado de ${esc(cat.eti)}</button></div>`);
 
-  const barato = Math.min(...r.map(f => f[1]));
+  const barato = Math.min(...r.map(f => Fila.precio(f)));
   caja.innerHTML = r.map((f, i) => {
-    const t = IDX.tiendas[f[3]] || { nombre: f[3], color: "fh" };
-    const sello = f[4] ? `${esc(t.nombre)} <span class="via">${esc(f[4])}</span>` : esc(t.nombre);
-    const niv = nivelMarca(f[0]);
-    const bajo = f[6] && f[6] > f[1] ? Math.round((1 - f[1] / f[6]) * 100) : 0;
-    const off = f[5] && f[5] > f[1] ? Math.round((1 - f[1] / f[5]) * 100) : 0;
-    const sospechoso = pisoDeGama(f[1], niv, med);
+    const t = IDX.tiendas[Fila.tienda(f)] || { nombre: Fila.tienda(f), color: "fh" };
+    const sello = Fila.via(f) ? `${esc(t.nombre)} <span class="via">${esc(Fila.via(f))}</span>` : esc(t.nombre);
+    const niv = nivelMarca(Fila.nombre(f));
+    const bajo = Fila.antes(f) && Fila.antes(f) > Fila.precio(f) ? Math.round((1 - Fila.precio(f) / Fila.antes(f)) * 100) : 0;
+    const off = Fila.lista(f) && Fila.lista(f) > Fila.precio(f) ? Math.round((1 - Fila.precio(f) / Fila.lista(f)) * 100) : 0;
+    const sospechoso = pisoDeGama(Fila.precio(f), niv, med);
     const marcas = [];
     if (viejoDe(f)) marcas.push(selloOjo(viejoDe(f)));
-    const prem = cm.premium(f[0]);
+    const prem = cm.premium(Fila.nombre(f));
     if (prem.premium) marcas.push(`<span class="sello primera" title="${esc(prem.senales.join(" · "))}">premium</span>`);
     if (prem.ganador) marcas.push(`<span class="sello conocida">${esc(prem.ganador.texto)}</span>`);
     if (niv >= 1) marcas.push('<span class="sello conocida">marca reconocida</span>');
     // En Super Oferta cada fila dice POR QUE es una oferta (spec 014); en los otros modos, la baja o rebaja de siempre.
-    const por = ORDEN === "super" ? cm.ofertas().get(f[2]) : null;
+    const por = ORDEN === "super" ? cm.ofertas().get(Fila.url(f)) : null;
     if (por) for (const r of por.razones) marcas.push(`<span class="sello baja">${esc(r.texto)}</span>`);
     else if (bajo) marcas.push(`<span class="sello baja">bajó ${bajo}%</span>`);
     else if (off) marcas.push(`<span class="sello off2">${off}% OFF</span>`);
     if (sospechoso) marcas.push('<span class="sello ojo">muy por debajo del resto</span>');
-    for (const [clase, texto] of sellosDe(f[8])) marcas.push(`<span class="sello ${clase}">${texto}</span>`);
-    if (f[1] === barato && r.length > 1) marcas.push('<span class="sello barato">más barato</span>');
+    for (const [clase, texto] of sellosDe(Fila.sellos(f))) marcas.push(`<span class="sello ${clase}">${texto}</span>`);
+    if (Fila.precio(f) === barato && r.length > 1) marcas.push('<span class="sello barato">más barato</span>');
     // Idea #12 (PriceSpy, Geizhals): el mismo modelo mas barato en una tienda que se lee directo (no el agregador ni lo internacional)
     const mb = OFERTAS && OFERTAS.masBarato.get(f);
-    if (mb) marcas.push(`<span class="sello ojo">otra tienda lo tiene más barato: ${esc(comercioDe(mb))} ${pesos(mb[1])}</span>`);
-    if (selloAfiliado(f[2])) marcas.push(selloAfiliado(f[2]));
+    if (mb) marcas.push(`<span class="sello ojo">otra tienda lo tiene más barato: ${esc(comercioDe(mb))} ${pesos(Fila.precio(mb))}</span>`);
+    if (selloAfiliado(Fila.url(f))) marcas.push(selloAfiliado(Fila.url(f)));
     const otras = OTRAS.get(f) || [];
     if (otras.length) marcas.push(`<span class="sello conocida">mismo modelo en ${otras.length + 1} tiendas</span>`);
     // Sin baja ni rebaja, lo que sirve saber es desde cuando esta en este precio (no hace falta que sea una oferta para verlo).
-    const quieto = !bajo && !off ? Pagina.cambioDe(f[10], (IDX.historial || {}).inicio) : "";
+    const quieto = !bajo && !off ? Pagina.cambioDe(Fila.desde(f), (IDX.historial || {}).inicio) : "";
     // «Comparar» por fila (spec 017): solo si el titulo dice las especificaciones suficientes para una comparacion justa.
     const compara = Especificaciones.mismas(f, f).aplica
-      ? `<button class="acc" data-comparar-fila="${esc(f[2])}" title="Compara solo con avisos de las mismas especificaciones">${icono("balanza")} Comparar con las mismas especificaciones</button>` : "";
-    return `<a class="fila c-${t.color}${i === 0 ? " top" : ""}" style="--i:${i}" href="${hrefTienda(f[2])}" target="_blank" rel="${relTienda(f[2])}">
-      <span class="nom">${Titulo.html(f[0], esc)}${marcas.length ? `<span class="sellos">${marcas.join("")}</span>` : ""}${quieto ? `<span class="precio-hist">${esc(quieto)}</span>` : ""}</span>
+      ? `<button class="acc" data-comparar-fila="${esc(Fila.url(f))}" title="Compara solo con avisos de las mismas especificaciones">${icono("balanza")} Comparar con las mismas especificaciones</button>` : "";
+    return `<a class="fila c-${t.color}${i === 0 ? " top" : ""}" style="--i:${i}" href="${hrefTienda(Fila.url(f))}" target="_blank" rel="${relTienda(Fila.url(f))}">
+      <span class="nom">${Titulo.html(Fila.nombre(f), esc)}${marcas.length ? `<span class="sellos">${marcas.join("")}</span>` : ""}${quieto ? `<span class="precio-hist">${esc(quieto)}</span>` : ""}</span>
       <span class="tie">${sello}</span>
-      <span class="pre">${pesos(f[1])}</span><span class="solo-lector"> (se abre en otra pestaña)</span>
+      <span class="pre">${pesos(Fila.precio(f))}</span><span class="solo-lector"> (se abre en otra pestaña)</span>
     </a>` + (otras.length || compara ? `<div class="mismo">${otras.length ? `<span>También en</span>${otras.map(o =>
-      `<a href="${hrefTienda(o[2])}" target="_blank" rel="${relTienda(o[2])}">${esc(comercioDe(o))} ${pesos(o[1])}<span class="solo-lector"> (se abre en otra pestaña)</span></a>${selloAfiliado(o[2])}`).join("")}` : ""}${compara}</div>` : "")
+      `<a href="${hrefTienda(Fila.url(o))}" target="_blank" rel="${relTienda(Fila.url(o))}">${esc(comercioDe(o))} ${pesos(Fila.precio(o))}<span class="solo-lector"> (se abre en otra pestaña)</span></a>${selloAfiliado(Fila.url(o))}`).join("")}` : ""}${compara}</div>` : "")
       + historialHtml(f);
   }).join("");
 }
