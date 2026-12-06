@@ -63,16 +63,16 @@ function aCSV(filas) {
   // Punto y coma y BOM: asi Excel en español lo abre en columnas sin preguntar nada.
   const cab = ["Producto", "Precio", "Fuente", "Comercio", "Enlace"];
   const cuerpo = filas.map(f => {
-    const t = (IDX && IDX.tiendas[f[3]]) || { nombre: f[3] };
-    return [f[0], f[1], t.nombre + (viejoDe(f) ? ` (${viejoDe(f)})` : ""), f[4] || "", f[2]].map(csvCampo).join(";");
+    const t = (IDX && IDX.tiendas[Fila.tienda(f)]) || { nombre: Fila.tienda(f) };
+    return [Fila.nombre(f), Fila.precio(f), t.nombre + (viejoDe(f) ? ` (${viejoDe(f)})` : ""), Fila.via(f) || "", Fila.url(f)].map(csvCampo).join(";");
   });
   return "\uFEFF" + [cab.map(csvCampo).join(";"), ...cuerpo].join("\r\n");
 }
 
 function aTexto(filas, titulo) {
   const lineas = filas.slice(0, 20).map((f, i) => {
-    const t = (IDX && IDX.tiendas[f[3]]) || { nombre: f[3] };
-    return `${i + 1}. ${f[0]} — ${pesos(f[1])} · ${t.nombre}${f[4] ? " (" + f[4] + ")" : ""}${viejoDe(f) ? " · " + viejoDe(f) : ""}\n   ${f[2]}`;
+    const t = (IDX && IDX.tiendas[Fila.tienda(f)]) || { nombre: Fila.tienda(f) };
+    return `${i + 1}. ${Fila.nombre(f)} — ${pesos(Fila.precio(f))} · ${t.nombre}${Fila.via(f) ? " (" + Fila.via(f) + ")" : ""}${viejoDe(f) ? " · " + viejoDe(f) : ""}\n   ${Fila.url(f)}`;
   });
   return `${titulo}\n${"—".repeat(Math.min(titulo.length, 40))}\n\n${lineas.join("\n")}` +
     (filas.length > 20 ? `\n\n…y ${filas.length - 20} más` : "") +
@@ -202,10 +202,10 @@ async function aXLSX(filas, titulo) {
   cab.eachCell(c => { c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: TINTA } }; });
 
   filas.forEach((f, i) => {
-    const t = (IDX && IDX.tiendas[f[3]]) || T[f[3]] || { nombre: f[3] };
-    const fila = hoja.addRow({ p: f[0], v: f[1], f: t.nombre + (viejoDe(f) ? ` (${viejoDe(f)})` : ""), c: f[4] || "", u: null });
+    const t = (IDX && IDX.tiendas[Fila.tienda(f)]) || T[Fila.tienda(f)] || { nombre: Fila.tienda(f) };
+    const fila = hoja.addRow({ p: Fila.nombre(f), v: Fila.precio(f), f: t.nombre + (viejoDe(f) ? ` (${viejoDe(f)})` : ""), c: Fila.via(f) || "", u: null });
     // solo http(s) es un hipervinculo: un "javascript:" o "file://" no se abre desde la planilla
-    fila.getCell("u").value = /^https?:\/\//i.test(String(f[2])) ? { text: f[2], hyperlink: f[2] } : String(f[2] || "");
+    fila.getCell("u").value = /^https?:\/\//i.test(String(Fila.url(f))) ? { text: Fila.url(f), hyperlink: Fila.url(f) } : String(Fila.url(f) || "");
     fila.getCell("u").font = { color: { argb: ENLACE }, underline: true };
     fila.getCell("p").alignment = { wrapText: true, vertical: "top" };
     fila.getCell("v").alignment = { horizontal: "right" };

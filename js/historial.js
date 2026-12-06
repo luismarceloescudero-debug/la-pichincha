@@ -20,7 +20,7 @@ function guardarHist(q) {
   const ya = previo.find(x => x.q === q);
   const mejor = ANALISIS && CONSULTA === q ? ANALISIS.picks[0].m.f : null;
   const entrada = { ...(ya || {}), q, t: Date.now() };
-  if (mejor) { entrada.p = mejor[1]; entrada.n = mejor[0].slice(0, 90); entrada.c = comercioDe(mejor); }
+  if (mejor) { entrada.p = Fila.precio(mejor); entrada.n = Fila.nombre(mejor).slice(0, 90); entrada.c = comercioDe(mejor); }
   escribirHist([entrada, ...previo.filter(x => x.q !== q)].slice(0, TOPE_HIST));
   pintarHist();
   pintarTira();
@@ -44,11 +44,11 @@ function pintarHist() {
 /* Precio de hoy de la mejor compra de una busqueda guardada. */
 function fotoVivaDe(q) {
   if (!IDX) return null;
-  if (CONSULTA === q && ANALISIS) { const f = ANALISIS.picks[0].m.f; return { p: f[1], n: f[0], c: comercioDe(f) }; }
+  if (CONSULTA === q && ANALISIS) { const f = ANALISIS.picks[0].m.f; return { p: Fila.precio(f), n: Fila.nombre(f), c: comercioDe(f) }; }
   IDX._h = IDX._h || {};
   if (!(q in IDX._h)) {
     const A = analizarConsulta(q);
-    IDX._h[q] = A ? { p: A.picks[0].m.f[1], n: A.picks[0].m.f[0], c: comercioDe(A.picks[0].m.f) } : null;
+    IDX._h[q] = A ? { p: Fila.precio(A.picks[0].m.f), n: Fila.nombre(A.picks[0].m.f), c: comercioDe(A.picks[0].m.f) } : null;
   }
   return IDX._h[q];
 }
@@ -178,6 +178,6 @@ async function compararConsulta(q, referencia = null) {
    queda con sus mismas especificaciones. Se busca por la URL del aviso, que es lo unico que lleva el boton. */
 async function compararFila(url) {
   try { await asegurarIndice(); } catch (e) { return; }
-  const f = IDX.productos.find(p => p[2] === url);
-  if (f) return compararConsulta(Buscador.consultaDeOferta(f[0], hayResultados), f);
+  const f = IDX.productos.find(p => Fila.url(p) === url);
+  if (f) return compararConsulta(Buscador.consultaDeOferta(Fila.nombre(f), hayResultados), f);
 }

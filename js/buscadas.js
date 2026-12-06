@@ -10,6 +10,7 @@
   "use strict";
 
   const B = typeof module === "object" && module.exports ? require("./buscador.js") : raiz.Buscador;
+  const Fila = typeof module === "object" && module.exports ? require("./fila.js") : raiz.Fila;
 
   const MINIMO_VISITANTES = 5;   // personas distintas en la ventana para que un termino se publique
   const MAX_TERMINOS = 8;
@@ -49,7 +50,7 @@
   /* hits: [{ path, count, event }] de GoatCounter; solo cuentan los eventos «busqueda/<termino>» (no «busqueda_vacia/»).
      productos: las filas del indice. Devuelve los terminos mas buscados, de mas a menos, sin conteos. */
   function masBuscadas(hits, { productos = [], minimo = MINIMO_VISITANTES, max = MAX_TERMINOS, minResultados = MIN_RESULTADOS } = {}) {
-    const nombres = productos.map(f => B.normalBusq(String(f[0])));
+    const nombres = productos.map(f => B.normalBusq(String(Fila.nombre(f))));
     const porTermino = new Map();
     for (const h of hits || []) {
       const ruta = String(h.path || "").replace(/^\//, "");

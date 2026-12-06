@@ -16,6 +16,9 @@ MIGRADOS = {
     "generar_series.py": ("f",), "radar.py": ("f",), "diagnostico_enlaces.py": ("f",), "generar_ganadores.py": ("f",),
     "generar_feed.js": ("f",), "generar_info.js": ("f",), "generar_paginas.js": ("f", "mejor", "o"),
     "guardia.js": ("f",), "generar_consultas.js": ("f",),
+    # codigo del navegador (fase 2), de a un archivo
+    "js/buscadas.js": ("f",), "js/consulta.js": ("f", "g"), "js/exportar.js": ("f",),
+    "js/historial.js": ("f", "mejor", "p"), "js/medicion.js": ("f",), "js/vista-historial.js": ("f",),
 }
 
 
