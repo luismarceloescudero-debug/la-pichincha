@@ -4,6 +4,7 @@ import gzip
 import inspect
 import json
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest import mock
 
@@ -13,6 +14,10 @@ from lectores import red
 
 RAIZ = Path(__file__).resolve().parents[1]
 FIX = RAIZ / "tests" / "fixtures" / "lectores"
+
+# La referencia se grabo el 01/12/2026: el feed de la casete dice «Generado: 2026-12-01» y ese dia estaba fresco.
+# Congelar el reloj del feed a esa fecha evita que la referencia envejezca y falle sola con el paso de los dias (E14).
+FECHA_DE_LA_REFERENCIA = datetime(2026, 12, 1, 12, 0, tzinfo=indexar.AR)
 
 
 def reproductor(casete):
@@ -38,7 +43,10 @@ class Referencia(unittest.TestCase):
         cls.ref = json.loads((FIX / "referencia.json").read_text(encoding="utf-8"))
 
     def test_cada_tienda_de_la_muestra_lee_lo_mismo_que_antes(self):
-        with mock.patch.object(red, "bajar", reproductor(self.casete)), mock.patch.object(indexar.time, "sleep"):
+        reloj = mock.Mock()
+        reloj.now.return_value = FECHA_DE_LA_REFERENCIA
+        with mock.patch.object(red, "bajar", reproductor(self.casete)), mock.patch.object(indexar.time, "sleep"), \
+                mock.patch.object(indexar.feed, "datetime", reloj):
             for clave, fuente in self.ref["tiendas"].items():
                 with self.subTest(tienda=clave):
                     try:
@@ -54,6 +62,18 @@ class Referencia(unittest.TestCase):
             with self.subTest(tienda=clave):
                 self.assertIsInstance(leido, list, "la referencia de " + clave + " es un error, no prueba nada")
                 self.assertTrue(leido)
+
+
+class SinRelojDePared(unittest.TestCase):
+    def test_la_referencia_no_envejece_con_el_reloj_de_pared(self):
+        """E14: sin congelar la fecha, el feed de la casete (Generado: 2026-12-01) envejece y la referencia
+        falla sola al pasar FEED_VIEJO_DIAS dias. Aca se corre con un reloj de pared en 2030: tiene que salir igual."""
+        Referencia.setUpClass()
+        instancia = Referencia("test_cada_tienda_de_la_muestra_lee_lo_mismo_que_antes")
+        reloj = mock.Mock()
+        reloj.now.return_value = datetime(2030, 1, 1, tzinfo=indexar.AR)
+        with mock.patch.object(indexar.feed, "datetime", reloj):
+            instancia.test_cada_tienda_de_la_muestra_lee_lo_mismo_que_antes()
 
 
 class Forma(unittest.TestCase):
