@@ -113,8 +113,8 @@ let ESTRELLAS = leerEstrellas();
 function listaOfertas() {
   if (!OFERTAS && !ofertasListas()) return [];
   if (OFERTAS._lista) return OFERTAS._lista;
-  const nuevo = (f, ref, tipo) => ({ f, ref, tipo, off: 1 - f[1] / f[ref], ahorro: f[ref] - f[1],
-    cruce: OFERTAS.cruces.has(f), vigente: OFERTAS.vigentes.has(f), contra: OFERTAS.contra.get(f), nota: OFERTAS.notas.get(f), niv: nivelMarca(f[0]), cat: OFERTAS.categorias.get(f).categoria, com: comercioDe(f) });
+  const nuevo = (f, ref, tipo) => ({ f, ref, tipo, off: 1 - Fila.precio(f) / (ref === Fila.POS.LISTA ? Fila.lista(f) : Fila.antes(f)), ahorro: (ref === Fila.POS.LISTA ? Fila.lista(f) : Fila.antes(f)) - Fila.precio(f),
+    cruce: OFERTAS.cruces.has(f), vigente: OFERTAS.vigentes.has(f), contra: OFERTAS.contra.get(f), nota: OFERTAS.notas.get(f), niv: nivelMarca(Fila.nombre(f)), cat: OFERTAS.categorias.get(f).categoria, com: comercioDe(f) });
   // El mismo equipo en dos o tres tiendas (31/10: tres veces la Corsair SCUF) ocupa un solo lugar, el de la tienda mas barata.
   return (OFERTAS._lista = Ofertas.unico([...OFERTAS.propias.map(f => nuevo(f, 6, "propia")),
                                           ...OFERTAS.publicadas.map(f => nuevo(f, 5, "publicada")),
@@ -128,9 +128,9 @@ function ofertasFiltradas() {
   if (OF.cat) l = l.filter(o => o.cat === OF.cat);
   if (OF.primera) l = l.filter(o => o.niv === 2);
   if (OF.cruce) l = l.filter(o => o.cruce);
-  if (OF.marcadas) l = l.filter(o => ESTRELLAS.has(o.f[2]));
+  if (OF.marcadas) l = l.filter(o => ESTRELLAS.has(Fila.url(o.f)));
   const por = { descuento: (a, b) => b.off - a.off, ahorro: (a, b) => b.ahorro - a.ahorro,
-                precio: (a, b) => a.f[1] - b.f[1] }[OF.orden];
+                precio: (a, b) => Fila.precio(a.f) - Fila.precio(b.f) }[OF.orden];
   // Un solo orden para toda la lista (056): antes las bajas iban primero y las rebajas publicadas despues, y al cargar mas
   // volvian a aparecer tarjetas de 26 % y 19 % detras de las de 3 %. A igual valor, las bajas (que dicen su historial) primero.
   const rango = { propia: 0, seguimiento: 0, publicada: 1 };
@@ -187,10 +187,10 @@ function bandaTramo(siguientes, n) {
 }
 
 function cardOferta(o, i, desde) {
-  const f = o.f, t = IDX.tiendas[f[3]] || { nombre: f[3], color: "fh" };
+  const f = o.f, t = IDX.tiendas[Fila.tienda(f)] || { nombre: Fila.tienda(f), color: "fh" };
   const pct = Math.round(o.off * 100);
   const anillo = Math.min(100, Math.round(o.off / DESCUENTO_MAX * 100));
-  const marcada = ESTRELLAS.has(f[2]);
+  const marcada = ESTRELLAS.has(Fila.url(f));
   const nivel = nivelOferta(pct);
   const nivTxt = ["sin marca reconocida", "marca conocida", "primera línea"][o.niv];
   const origen = o.tipo === "propia"
@@ -198,22 +198,22 @@ function cardOferta(o, i, desde) {
     : o.tipo === "seguimiento"
       ? "Lo seguimos hace menos de una semana: el precio anterior es el más bajo que vimos desde entonces. Todavía no alcanza para decir que bajó contra sus 30 días."
       : "El precio anterior es el tachado que publica el comercio: tomalo como referencia, no como verdad.";
-  const nombreCompleto = Titulo.de(f[0]).completo;   // sin el punto suelto del final que dejan algunas tiendas
-  const foto = fondo((IMAGENES && IMAGENES[f[2]]) || f[7]);
+  const nombreCompleto = Titulo.de(Fila.nombre(f)).completo;   // sin el punto suelto del final que dejan algunas tiendas
+  const foto = fondo((IMAGENES && IMAGENES[Fila.url(f)]) || Fila.imagen(f));
   // Con foto: un <img> con su src (la URL ya pasó por fondo()). Sin foto: no se reserva ningun bloque; la tarjeta marca sin-foto.
   const img = foto ? `<img class="o-img" src="${esc(foto)}" alt="" loading="lazy" decoding="async" title="${esc(nombreCompleto)}">` : "";
-  return `<article class="ocard c-${t.color} ${o.tipo} n-${nivel}${i < desde ? " quieta" : ""}${foto ? "" : " sin-foto"}" style="--i:${i - desde}" data-tienda="${esc(f[3])}" aria-label="${esc(nombreCompleto)}">
+  return `<article class="ocard c-${t.color} ${o.tipo} n-${nivel}${i < desde ? " quieta" : ""}${foto ? "" : " sin-foto"}" style="--i:${i - desde}" data-tienda="${esc(Fila.tienda(f))}" aria-label="${esc(nombreCompleto)}">
     ${img}
     <div class="o-top">
       <span class="o-cinta">${o.tipo === "propia" ? icono("flechaAbajo") + " bajó de precio" : o.tipo === "seguimiento" ? icono("flechaAbajo") + " bajó desde que lo seguimos" : icono("fuego") + " rebaja publicada"}</span>
-      <button class="o-star${marcada ? " on" : ""}" data-estrella="${esc(f[2])}" title="Marcar esta oferta" aria-label="Marcar esta oferta" aria-pressed="${marcada}">${marcada ? "★" : "☆"}</button>
+      <button class="o-star${marcada ? " on" : ""}" data-estrella="${esc(Fila.url(f))}" title="Marcar esta oferta" aria-label="Marcar esta oferta" aria-pressed="${marcada}">${marcada ? "★" : "☆"}</button>
     </div>
     <div class="o-main">
       <div class="o-off" style="--p:${anillo}"><b data-n="${pct}"><span class="sig">−</span><span class="num">${pct}</span><span class="por">%</span></b></div>
-      <h3 class="o-nom"><button type="button" class="o-abrir" aria-expanded="false" aria-controls="od-${i}">${Titulo.html(f[0], esc)}</button></h3>
+      <h3 class="o-nom"><button type="button" class="o-abrir" aria-expanded="false" aria-controls="od-${i}">${Titulo.html(Fila.nombre(f), esc)}</button></h3>
     </div>
-    <span class="tienda">${icono("store")} ${esc(comercioDe(f))}${f[4] ? ` · vía ${esc(t.nombre)}` : ""}</span>
-    <div class="o-precios"><span class="ahora">${pesos(f[1])}</span><span class="antes">${pesos(f[o.ref])}</span></div>
+    <span class="tienda">${icono("store")} ${esc(comercioDe(f))}${Fila.via(f) ? ` · vía ${esc(t.nombre)}` : ""}</span>
+    <div class="o-precios"><span class="ahora">${pesos(Fila.precio(f))}</span><span class="antes">${pesos(o.ref === Fila.POS.LISTA ? Fila.lista(f) : Fila.antes(f))}</span></div>
     ${selloOjo(viejoDe(f))}
     ${o.contra ? `<p class="o-contra">Cruza contra la ${esc(Ofertas.textoContra(o.contra, pesos))}</p>` : ""}
     ${o.nota ? `<p class="o-contra">${esc(o.nota[0].toUpperCase() + o.nota.slice(1))}.</p>` : ""}
@@ -223,7 +223,7 @@ function cardOferta(o, i, desde) {
       <div class="chips"><span class="chip${o.niv === 2 ? " ok" : ""}">${nivTxt}</span>${o.cruce ? `<span class="chip ok">${o.vigente ? "gama alta del año anterior, vigente, " : "gama alta "}al precio de media</span>` : ""}</div>
       <p>${origen}</p></div></div>
     <div class="o-acciones">
-      <a class="acc" href="${hrefTienda(f[2])}" target="_blank" rel="${relTienda(f[2])}">${icono("fuera")} Abrir</a>${selloAfiliado(f[2])}
+      <a class="acc" href="${hrefTienda(Fila.url(f))}" target="_blank" rel="${relTienda(Fila.url(f))}">${icono("fuera")} Abrir</a>${selloAfiliado(Fila.url(f))}
       <button class="acc" data-comparar-oferta="${i}">${icono("balanza")} Comparar</button>
     </div>
   </article>`;
@@ -324,7 +324,7 @@ function marcarEstrella(btn) {
 function compararOferta(i) {
   const o = OF_ACTUAL[i];
   if (!o) return;
-  compararConsulta(Buscador.consultaDeOferta(o.f[0], hayResultados), o.f);
+  compararConsulta(Buscador.consultaDeOferta(Fila.nombre(o.f), hayResultados), o.f);
 }
 
 /* Abrir o cerrar una tarjeta (patron disclosure): el nombre es el boton, con aria-expanded; un clic en cualquier

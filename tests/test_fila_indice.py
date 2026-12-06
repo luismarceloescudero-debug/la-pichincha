@@ -23,6 +23,8 @@ MIGRADOS = {
     "js/modos.js": ("f", "a", "b"),
     "js/categorias.js": ("f",), "js/especificaciones.js": ("f", "ref"),
     "js/novedades.js": ("f", "a", "z", "g"),
+    "js/busqueda.js": ("f", "o", "mb"), "js/ofertas.js": ("f", "x", "a", "b", "otro"),
+    "js/indice-ofertas.js": ("f",),
 }
 
 
