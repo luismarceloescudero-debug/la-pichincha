@@ -3,7 +3,9 @@ import ast
 import gzip
 import inspect
 import json
+import re
 import unittest
+from datetime import date, datetime
 from pathlib import Path
 from unittest import mock
 
@@ -27,6 +29,16 @@ def reproductor(casete):
     return bajar
 
 
+class _RelojFijo:
+    """datetime.now() clavado a un dia: el lector juzga el feed «de hoy» sin importar la fecha real (E14)."""
+
+    def __init__(self, dia):
+        self._dia = dia
+
+    def now(self, tz=None):
+        return datetime.combine(self._dia, datetime.min.time(), tzinfo=tz)
+
+
 class Referencia(unittest.TestCase):
     """Invariante de la spec 069: con las mismas respuestas de las tiendas, los lectores devuelven exactamente lo mismo
     que el indexar.py de antes de partirlo (referencia grabada el 01/12/2026 con el codigo de main 03881e7)."""
@@ -36,9 +48,22 @@ class Referencia(unittest.TestCase):
         with gzip.open(FIX / "casete.json.gz", "rt", encoding="utf-8") as f:
             cls.casete = json.load(f)
         cls.ref = json.loads((FIX / "referencia.json").read_text(encoding="utf-8"))
+        cls.dia_del_casete = cls._dia_del_feed_katech()
+
+    @classmethod
+    def _dia_del_feed_katech(cls):
+        """Fecha del «Generado» del feed de katech en el casete; el reloj del test se clava ahi (E14)."""
+        url = cls.ref["tiendas"]["katech"]["catalogo"]["url"]
+        crudo = cls.casete[url]["texto"]
+        m = re.search(r"<!--\s*Generado:\s*(\d{4}-\d{2}-\d{2})", crudo[:2000])
+        if not m:
+            raise AssertionError("el casete de katech no trae «Generado»: no se puede clavar el reloj")
+        return date.fromisoformat(m.group(1))
 
     def test_cada_tienda_de_la_muestra_lee_lo_mismo_que_antes(self):
-        with mock.patch.object(red, "bajar", reproductor(self.casete)), mock.patch.object(indexar.time, "sleep"):
+        with mock.patch.object(red, "bajar", reproductor(self.casete)), \
+             mock.patch.object(indexar.time, "sleep"), \
+             mock.patch("lectores.feed.datetime", _RelojFijo(self.dia_del_casete)):
             for clave, fuente in self.ref["tiendas"].items():
                 with self.subTest(tienda=clave):
                     try:
@@ -54,6 +79,15 @@ class Referencia(unittest.TestCase):
             with self.subTest(tienda=clave):
                 self.assertIsInstance(leido, list, "la referencia de " + clave + " es un error, no prueba nada")
                 self.assertTrue(leido)
+
+
+class RelojDeLaReferencia(unittest.TestCase):
+    """E14: la referencia no puede depender del dia en que corre."""
+
+    def test_la_referencia_clava_el_reloj_al_dia_del_casete(self):
+        fuente = inspect.getsource(Referencia)
+        self.assertIn("lectores.feed.datetime", fuente)
+        self.assertIn("dia_del_casete", fuente)
 
 
 class Forma(unittest.TestCase):
