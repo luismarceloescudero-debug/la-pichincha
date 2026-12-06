@@ -21,6 +21,7 @@ MIGRADOS = {
     "js/exportar.js": ("f",), "js/historial.js": ("f", "mejor", "p"), "js/medicion.js": ("f",),
     "js/vista-historial.js": ("f",), "js/analisis.js": ("f", "x", "a", "b", "referencia"),
     "js/modos.js": ("f", "a", "b"),
+    "js/categorias.js": ("f",), "js/especificaciones.js": ("f", "ref"),
 }
 
 
