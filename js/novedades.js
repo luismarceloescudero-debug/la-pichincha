@@ -7,6 +7,7 @@
   "use strict";
 
   const nodo = typeof module === "object" && module.exports;
+  const Fila = nodo ? require("./fila.js") : raiz.Fila;
   // Se piden al usarlas: en la pagina estos scripts se cargan en otro orden.
   const M = () => (nodo ? require("./modos.js") : raiz.Modos);
   const C = () => (nodo ? require("./categorias.js") : raiz.Categorias);
@@ -26,10 +27,10 @@
   const RELLENO = /\b(?:libre|liberado|desbloqueado|desbloq|celular|smartphone)\b/gi;
   function modeloDe(f) {
     const b = B();
-    if (f[9]) return f[9];
-    if (!T()) return b.normal(String(f[0]));
-    const titulo = b.normal(T().de(f[0]).titulo.replace(RELLENO, " "));
-    const { valores } = E().clavesDe(f[0]);
+    if (Fila.modelo(f)) return Fila.modelo(f);
+    if (!T()) return b.normal(String(Fila.nombre(f)));
+    const titulo = b.normal(T().de(Fila.nombre(f)).titulo.replace(RELLENO, " "));
+    const { valores } = E().clavesDe(Fila.nombre(f));
     const specs = Object.entries(valores).map(([k, v]) => k + v).join("|");
     return titulo + (specs ? "|" + specs : "");
   }
@@ -39,22 +40,22 @@
     const m = M(), c = C(), e = E(), b = B();
     const ctx = m.preparar(idx, () => 0, null, ganadores);   // nivelMarca no cuenta: lo premium es por especificaciones
     // Lo nuevo y de aca: sin usados, sin compras internacionales (otro costo y otro plazo), una sola fila por URL.
-    const filas = b.unaPorUrl(idx.productos).filter(f => f[1] > 0 && !b.esUsado(f) && !(typeof f[8] === "string" && f[8].includes("i")));
-    const novedad = f => m.novedadDe(f[0], ctx.ref);
+    const filas = b.unaPorUrl(idx.productos).filter(f => Fila.precio(f) > 0 && !b.esUsado(f) && !Fila.esInternacional(f));
+    const novedad = f => m.novedadDe(Fila.nombre(f), ctx.ref);
     const salida = [];
     for (const [categoria, etiqueta] of categorias) {
-      const candidatas = filas.filter(f => c.categoriaDe(f[0]) === categoria && ctx.premium(f[0]).premium);
+      const candidatas = filas.filter(f => c.categoriaDe(Fila.nombre(f)) === categoria && ctx.premium(Fila.nombre(f)).premium);
       // Primero lo mas nuevo, despues el mayor puntaje premium y, a igual todo, el mas barato.
-      candidatas.sort((a, z) => (novedad(z) - novedad(a) || 0) || (ctx.premium(z[0]).puntos - ctx.premium(a[0]).puntos) || (a[1] - z[1]));
+      candidatas.sort((a, z) => (novedad(z) - novedad(a) || 0) || (ctx.premium(Fila.nombre(z)).puntos - ctx.premium(Fila.nombre(a)).puntos) || (Fila.precio(a) - Fila.precio(z)));
       // El mismo modelo en varias tiendas es uno solo, y de las tiendas queda la mas barata (como en Ofertas).
       const masBarata = new Map();
-      for (const f of candidatas) { const k = modeloDe(f); if (!masBarata.has(k) || f[1] < masBarata.get(k)[1]) masBarata.set(k, f); }
+      for (const f of candidatas) { const k = modeloDe(f); if (!masBarata.has(k) || Fila.precio(f) < Fila.precio(masBarata.get(k))) masBarata.set(k, f); }
       const vistos = new Set(), items = [];
       for (const g of candidatas) {
         const clave = modeloDe(g), f = masBarata.get(clave);
         if (vistos.has(clave) || !e.mismas(f, f).aplica) continue;   // sin especificaciones legibles no hay con que comparar
         vistos.add(clave);
-        items.push({ nombre: f[0], precio: f[1], url: f[2], tienda: (idx.tiendas[f[3]] || {}).nombre || f[3],
+        items.push({ nombre: Fila.nombre(f), precio: Fila.precio(f), url: Fila.url(f), tienda: (idx.tiendas[Fila.tienda(f)] || {}).nombre || Fila.tienda(f),
           resumen: e.resumen(f), ultimo: novedad(f) === 0 });
         if (items.length === porCategoria) break;
       }
@@ -73,39 +74,39 @@
 
   function masVendidosPorCategoria(idx, ganadores, { porCategoria = POR_CATEGORIA, categorias = CATEGORIAS } = {}) {
     const m = M(), c = C(), e = E(), b = B();
-    const filas = b.unaPorUrl(idx.productos).filter(f => f[13] > 0 && f[1] > 0 && !b.esUsado(f)
-      && !(typeof f[8] === "string" && f[8].includes("i")));
+    const filas = b.unaPorUrl(idx.productos).filter(f => Fila.vendido(f) > 0 && Fila.precio(f) > 0 && !b.esUsado(f)
+      && !Fila.esInternacional(f));
     if (!filas.length) return [];
     const ctx = m.preparar(idx, () => 0, null, ganadores);
     const salida = [];
     for (const [categoria, etiqueta] of categorias) {
-      const deCategoria = filas.filter(f => c.categoriaDe(f[0]) === categoria && ctx.gama(f[0]).pasa && e.mismas(f, f).aplica);
+      const deCategoria = filas.filter(f => c.categoriaDe(Fila.nombre(f)) === categoria && ctx.gama(Fila.nombre(f)).pasa && e.mismas(f, f).aplica);
       // El mismo modelo en varias tiendas es uno solo. Un aviso sin codigo que nombra en el titulo el codigo de otro (sin el
       // sufijo de color o region: 24GS60F-B) es ese modelo: GoldenTech no trae el codigo del LG 24GS60F que si trae otra.
-      const codigos = [...new Set(deCategoria.map(f => f[9]).filter(Boolean))]
+      const codigos = [...new Set(deCategoria.map(f => Fila.modelo(f)).filter(Boolean))]
         .map(cod => [cod, b.normal(cod.split("-")[0])]).filter(([, base]) => base.length >= 5);
       const clave = f => {
-        if (f[9]) return f[9];
-        const palabras = new Set(b.normal(String(f[0])).split(/[^a-z0-9]+/));
-        return (codigos.find(([, base]) => palabras.has(base)) || [b.normal(String(f[0]))])[0];
+        if (Fila.modelo(f)) return Fila.modelo(f);
+        const palabras = new Set(b.normal(String(Fila.nombre(f))).split(/[^a-z0-9]+/));
+        return (codigos.find(([, base]) => palabras.has(base)) || [b.normal(String(Fila.nombre(f)))])[0];
       };
       const porTienda = new Map();
-      for (const f of deCategoria) (porTienda.get(f[3]) || porTienda.set(f[3], []).get(f[3])).push(f);
+      for (const f of deCategoria) (porTienda.get(Fila.tienda(f)) || porTienda.set(Fila.tienda(f), []).get(Fila.tienda(f))).push(f);
       const orden = new Map(), tiendas = new Map();
       for (const lista of porTienda.values()) {
-        lista.sort((a, z) => a[13] - z[13]);
+        lista.sort((a, z) => Fila.vendido(a) - Fila.vendido(z));
         lista.forEach((f, i) => {
           orden.set(f, i + 1);
-          if (i < ENTRE_LOS_PRIMEROS) (tiendas.get(clave(f)) || tiendas.set(clave(f), new Set()).get(clave(f))).add(f[3]);
+          if (i < ENTRE_LOS_PRIMEROS) (tiendas.get(clave(f)) || tiendas.set(clave(f), new Set()).get(clave(f))).add(Fila.tienda(f));
         });
       }
       const n = f => (tiendas.get(clave(f)) || new Set()).size;
-      deCategoria.sort((a, z) => (orden.get(a) - orden.get(z)) || (n(z) - n(a)) || (a[1] - z[1]));
+      deCategoria.sort((a, z) => (orden.get(a) - orden.get(z)) || (n(z) - n(a)) || (Fila.precio(a) - Fila.precio(z)));
       const vistos = new Set(), items = [];
       for (const f of deCategoria) {
         if (vistos.has(clave(f))) continue;
         vistos.add(clave(f));
-        items.push({ nombre: f[0], precio: f[1], url: f[2], tienda: (idx.tiendas[f[3]] || {}).nombre || f[3],
+        items.push({ nombre: Fila.nombre(f), precio: Fila.precio(f), url: Fila.url(f), tienda: (idx.tiendas[Fila.tienda(f)] || {}).nombre || Fila.tienda(f),
           resumen: e.resumen(f), puesto: orden.get(f), tiendas: n(f) });
         if (items.length === porCategoria) break;
       }
