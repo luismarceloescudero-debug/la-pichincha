@@ -17,8 +17,9 @@ MIGRADOS = {
     "generar_feed.js": ("f",), "generar_info.js": ("f",), "generar_paginas.js": ("f", "mejor", "o"),
     "guardia.js": ("f",), "generar_consultas.js": ("f",),
     # codigo del navegador (fase 2), de a un archivo
-    "js/buscadas.js": ("f",), "js/consulta.js": ("f", "g"), "js/exportar.js": ("f",),
-    "js/historial.js": ("f", "mejor", "p"), "js/medicion.js": ("f",), "js/vista-historial.js": ("f",),
+    "js/buscadas.js": ("f",), "js/buscador.js": ("f", "x", "y", "fila", "cabeza"), "js/consulta.js": ("f", "g"),
+    "js/exportar.js": ("f",), "js/historial.js": ("f", "mejor", "p"), "js/medicion.js": ("f",),
+    "js/vista-historial.js": ("f",),
 }
 
 
