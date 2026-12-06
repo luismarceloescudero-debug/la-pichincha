@@ -19,6 +19,7 @@
   const B = typeof module === "object" && module.exports ? require("./buscador.js") : raiz.Buscador;
   const C = typeof module === "object" && module.exports ? require("./categorias.js") : raiz.Categorias;
   const T = typeof module === "object" && module.exports ? require("./titulo.js") : raiz.Titulo;
+  const Fila = typeof module === "object" && module.exports ? require("./fila.js") : raiz.Fila;
 
   /* ComparaYa vuelve a listar avisos de las tiendas que ya relevamos directo: misma URL (aunque venga con "www", barra
      final o parametros de seguimiento), mismo precio. Uno por URL, y gana la fila de la tienda sobre la del agregador. */
@@ -33,7 +34,7 @@
   const TOLERANCIA_MODELO = 0.02;
   const AGREGADOR = "comparaya";
   const DIAS_TACHADO_FIJO = 7;     // dias con el mismo precio para que una rebaja publicada deje de ser noticia   // centavos y redondeos entre tiendas: menos que eso no la descalifica
-  const esInternacional = f => typeof f[8] === "string" && f[8].includes("i");
+  const esInternacional = Fila.esInternacional;
   const esMercadoLibre = u => /^https?:\/\/(?:[a-z]+\.)?mercadolibre\.com\.ar\//i.test(String(u));
 
   /* "mediana de los smartphones de gama media de 256 GB: $350.000 (12 avisos)" */
@@ -51,11 +52,11 @@
     if ((m = n.match(/\b(?:core\s?)?(ultra\s?|i)([3579])[-\s_]?(\d{3,5}[a-z]{0,2})\b/))) return (m[1][0] === "u" ? "u" : "i") + m[2] + m[3];
     return (m = n.match(/\b(?:ryzen\s?|r)([3579])[-\s]?(\d{4}[a-z]{0,2})\b/)) ? "r" + m[1] + m[2] : ""; };
   function mismaConfiguracion(a, b) {
-    const cat = C.categoriaDe(a[0]);
+    const cat = C.categoriaDe(Fila.nombre(a));
     if (cat !== "smartphone" && cat !== "notebook" && cat !== "pc") return true;
-    const ma = C.memoriaDe(a[0]), mb = C.memoriaDe(b[0]);
+    const ma = C.memoriaDe(Fila.nombre(a)), mb = C.memoriaDe(Fila.nombre(b));
     if (!ma.ram || !mb.ram || ma.ram !== mb.ram || !ma.rom || !mb.rom || ma.rom !== mb.rom) return false;
-    const ca = cpuDe(a[0]), cb = cpuDe(b[0]);
+    const ca = cpuDe(Fila.nombre(a)), cb = cpuDe(Fila.nombre(b));
     return !ca || !cb || ca === cb;
   }
 
@@ -68,14 +69,14 @@
      historial. Se cuenta aparte, «desde que lo seguimos», y compite con las bajas propias; no pasa de 40%: con tan poca
      historia, una baja mayor casi siempre es el precio de otro vendedor (la webcam de Mercado Libre que salio «−53%» el 24/10). */
   const DESCUENTO_SEGUIMIENTO_MAX = 0.4;
-  const enSeguimiento = f => typeof f[8] === "string" && f[8].includes("k");
+  const enSeguimiento = f => Fila.tieneSello(f, "k");
 
   /* Una tienda que baja muchos avisos con el mismo porcentaje el mismo dia cambio su lista de precios: no son ofertas (31/10,
      OnCity: 148 avisos −3 %, 62 −5 % y 28 −11 %, y eran 58 de las 111 ofertas de la pestaña). Diez o mas bajas con el mismo
      porcentaje entero, la misma tienda y la misma fecha de cambio. En el indice del 31/10 solo junta lotes de OnCity (y una
      cuna de ComparaYa); ninguna otra tienda tenia mas de 6 ofertas iguales. */
   const LOTE_MIN = 10;
-  const claveLote = f => f[3] + "|" + (f[10] || "") + "|" + Math.round((1 - f[1] / f[6]) * 100);
+  const claveLote = f => Fila.tienda(f) + "|" + (Fila.desde(f) || "") + "|" + Math.round((1 - Fila.precio(f) / Fila.antes(f)) * 100);
 
   function calcularOfertas(idx) {
     const propias = [], publicadas = [], seguimiento = [];
@@ -84,18 +85,18 @@
     const ref = C.referencia(idx.productos);
     const filas = unaPorUrl(idx.productos).filter(f => !B.esUsado(f));   // usado, reacondicionado o de caja abierta: no es una oferta de lo nuevo
     const lotes = new Map();
-    for (const f of filas) if (f[6] > f[1]) lotes.set(claveLote(f), (lotes.get(claveLote(f)) || 0) + 1);
+    for (const f of filas) if (Fila.antes(f) > Fila.precio(f)) lotes.set(claveLote(f), (lotes.get(claveLote(f)) || 0) + 1);
     // El mismo producto (mismo codigo de modelo) publicado por otra tienda con mas datos: una tienda que no escribe la RAM o los
     // Hz en el titulo no deja afuera a un modelo cuya ficha otra si trae. Solo se mira a otra cuando a esta le falta el dato.
     const porModelo = new Map();
-    for (const f of filas) if (f[9]) (porModelo.get(f[9]) || porModelo.set(f[9], []).get(f[9])).push(f);
+    for (const f of filas) if (Fila.modelo(f)) (porModelo.get(Fila.modelo(f)) || porModelo.set(Fila.modelo(f), []).get(Fila.modelo(f))).push(f);
     const sinDato = g => !g.pasa && /^sin dato/.test(g.motivo || "");
     const evaluar = f => {
-      const propio = C.evaluar(f[0], ref);
-      if (!sinDato(propio) || !f[9]) return propio;
-      for (const otro of porModelo.get(f[9])) {
+      const propio = C.evaluar(Fila.nombre(f), ref);
+      if (!sinDato(propio) || !Fila.modelo(f)) return propio;
+      for (const otro of porModelo.get(Fila.modelo(f))) {
         if (otro === f) continue;
-        const g = C.evaluar(otro[0], ref);
+        const g = C.evaluar(Fila.nombre(otro), ref);
         if (!sinDato(g)) return { ...g, heredada: true };
       }
       return propio;
@@ -106,7 +107,7 @@
     for (const f of filas) {
       const g = gama.get(f);
       if (g.pasa && g.nivel === "media" && g.rom && !esInternacional(f))
-        (precios[g.categoria + ":" + g.rom] = precios[g.categoria + ":" + g.rom] || []).push(f[1]);
+        (precios[g.categoria + ":" + g.rom] = precios[g.categoria + ":" + g.rom] || []).push(Fila.precio(f));
     }
     const medianas = {}, muestras = {};
     for (const k of Object.keys(precios)) if (precios[k].length >= MUESTRA_MEDIA) { medianas[k] = B.mediana(precios[k]); muestras[k] = precios[k].length; }
@@ -115,7 +116,7 @@
     for (const f of filas) {
       const g = gama.get(f);
       if (g.pasa && g.nivel === "media" && g.rom && !g.anterior && !esInternacional(f))
-        (preciosHoy[g.categoria + ":" + g.rom] = preciosHoy[g.categoria + ":" + g.rom] || []).push(f[1]);
+        (preciosHoy[g.categoria + ":" + g.rom] = preciosHoy[g.categoria + ":" + g.rom] || []).push(Fila.precio(f));
     }
     const medianasHoy = {}, muestrasHoy = {};
     for (const k of Object.keys(preciosHoy)) if (preciosHoy[k].length >= MUESTRA_MEDIA) { medianasHoy[k] = B.mediana(preciosHoy[k]); muestrasHoy[k] = preciosHoy[k].length; }
@@ -126,36 +127,36 @@
     // dejaria afuera una oferta real. Comparan las tiendas que se leen directo, con el precio del dia.
     const masBarato = new Map();
     for (const f of filas) {
-      if (!f[9]) continue;
-      const otro = porModelo.get(f[9]).filter(x => x !== f && !esInternacional(x) && x[3] !== AGREGADOR && mismaConfiguracion(f, x)).reduce((a, x) => !a || x[1] < a[1] ? x : a, null);
-      if (otro && f[1] > otro[1] * (1 + TOLERANCIA_MODELO)) masBarato.set(f, otro);
+      if (!Fila.modelo(f)) continue;
+      const otro = porModelo.get(Fila.modelo(f)).filter(x => x !== f && !esInternacional(x) && Fila.tienda(x) !== AGREGADOR && mismaConfiguracion(f, x)).reduce((a, x) => !a || Fila.precio(x) < Fila.precio(a) ? x : a, null);
+      if (otro && Fila.precio(f) > Fila.precio(otro) * (1 + TOLERANCIA_MODELO)) masBarato.set(f, otro);
     }
     // Contra el mismo modelo en otras tiendas: el mas barato (o casi) de un modelo que esta en 3 tiendas o mas, a mas del minimo
     // de su categoria bajo la mediana de las otras. Las otras tienen que ser tiendas que se leen directo (como en masBarato).
     const contraModelo = new Map();
     for (const f of filas) {
       const g = gama.get(f);
-      if (!f[9] || !g.pasa || esInternacional(f) || f[3] === AGREGADOR || masBarato.has(f)) continue;
-      const otros = porModelo.get(f[9]).filter(x => x !== f && !esInternacional(x) && x[3] !== AGREGADOR && x[3] !== f[3] && mismaConfiguracion(f, x) && B.compatibles(f, x));
-      if (new Set(otros.map(x => x[3])).size < MIN_TIENDAS_MODELO - 1) continue;
-      const precios = otros.map(x => x[1]), minimo = Math.min(...precios), mediana = B.mediana(precios), off = 1 - f[1] / mediana;
-      if (f[1] > minimo * (1 + TOLERANCIA_MODELO) || Math.max(...precios) / minimo > DISPERSION_MODELO) continue;
-      if (off + EPS >= C.DESCUENTO[g.categoria].propia && off <= DESCUENTO_MODELO_MAX) contraModelo.set(f, { tiendas: new Set(otros.map(x => x[3])).size, mediana, minimo, off });
+      if (!Fila.modelo(f) || !g.pasa || esInternacional(f) || Fila.tienda(f) === AGREGADOR || masBarato.has(f)) continue;
+      const otros = porModelo.get(Fila.modelo(f)).filter(x => x !== f && !esInternacional(x) && Fila.tienda(x) !== AGREGADOR && Fila.tienda(x) !== Fila.tienda(f) && mismaConfiguracion(f, x) && B.compatibles(f, x));
+      if (new Set(otros.map(x => Fila.tienda(x))).size < MIN_TIENDAS_MODELO - 1) continue;
+      const precios = otros.map(x => Fila.precio(x)), minimo = Math.min(...precios), mediana = B.mediana(precios), off = 1 - Fila.precio(f) / mediana;
+      if (Fila.precio(f) > minimo * (1 + TOLERANCIA_MODELO) || Math.max(...precios) / minimo > DISPERSION_MODELO) continue;
+      if (off + EPS >= C.DESCUENTO[g.categoria].propia && off <= DESCUENTO_MODELO_MAX) contraModelo.set(f, { tiendas: new Set(otros.map(x => Fila.tienda(x))).size, mediana, minimo, off });
     }
     for (const f of filas) {
       const g = gama.get(f);
       if (!g.pasa || masBarato.has(f)) { descartadas++; continue; }
-      if (g.categoria === "otro" && !C.esTecnologia(f[0])) { noTecnologia++; continue; }   // 056: ni lavavajilla ni desmalezadora
+      if (g.categoria === "otro" && !C.esTecnologia(Fila.nombre(f))) { noTecnologia++; continue; }   // 056: ni lavavajilla ni desmalezadora
       const d = C.DESCUENTO[g.categoria];
-      const ayer = f[6] || 0;
-      if (ayer > f[1] && ayer - f[1] >= BAJA_MIN_PESOS && 1 - f[1] / ayer + EPS >= d.propia) {
+      const ayer = Fila.antes(f) || 0;
+      if (ayer > Fila.precio(f) && ayer - Fila.precio(f) >= BAJA_MIN_PESOS && 1 - Fila.precio(f) / ayer + EPS >= d.propia) {
         // Una baja de mas de 60% (de 40% si la trae un agregador, que arrastra precios viejos) es mas facil un error de carga que
         // una oferta: 31/10, una RTX 5080 «−70 %» y una 5070 Ti a $1.330.114 las dos, via ComparaYa. No es oferta ni se repite abajo.
         // Mercado Libre tambien topa en 40% (056): sus paginas /p/ cambian de vendedor y la verificacion en la fuente falla en
         // 42 de 183 (31/10: unos auriculares Usotso SA-723 «−51 %», $297.998 -> $147.053).
-        if (1 - f[1] / ayer > (f[3] === AGREGADOR || esMercadoLibre(f[2]) ? DESCUENTO_SEGUIMIENTO_MAX : DESCUENTO_MAX)) { sospechosas++; continue; }
+        if (1 - Fila.precio(f) / ayer > (Fila.tienda(f) === AGREGADOR || esMercadoLibre(Fila.url(f)) ? DESCUENTO_SEGUIMIENTO_MAX : DESCUENTO_MAX)) { sospechosas++; continue; }
         if (lotes.get(claveLote(f)) >= LOTE_MIN) { enLote++; continue; }
-        if (enSeguimiento(f)) { if (1 - f[1] / ayer <= DESCUENTO_SEGUIMIENTO_MAX) seguimiento.push(f); }
+        if (enSeguimiento(f)) { if (1 - Fila.precio(f) / ayer <= DESCUENTO_SEGUIMIENTO_MAX) seguimiento.push(f); }
         else propias.push(f);
         continue;                     // una baja propia ya es noticia: no la repito abajo
       }
@@ -163,21 +164,21 @@
       // El tachado de un agregador o de Mercado Libre no cuenta (spec 035): lo pone cada vendedor, ComparaYa lo trae sin la
       // regla de cada tienda (el de Carrefour u OnCity leidas directo no cuenta y via ComparaYa si contaba), y el 24/10 eran
       // 8 de las 10 ofertas del dia, de 33% a 58%. Sus bajas propias y la comparacion contra otras tiendas siguen valiendo.
-      if (f[3] === AGREGADOR || esMercadoLibre(f[2])) continue;
-      const lista = f[5] || 0;
-      if (!lista || lista <= f[1] || f[1] < PISO_OFERTA) continue;
+      if (Fila.tienda(f) === AGREGADOR || esMercadoLibre(Fila.url(f))) continue;
+      const lista = Fila.lista(f) || 0;
+      if (!lista || lista <= Fila.precio(f) || Fila.precio(f) < PISO_OFERTA) continue;
       // Un tachado que no se mueve en una semana es el precio de siempre con un tachado de adorno (19/10: la impresora
       // Brother con 55% y los auriculares Philips con 54% tenian el mismo precio desde el 8/10 y el 7/10).
-      const off = 1 - f[1] / lista;
+      const off = 1 - Fila.precio(f) / lista;
       if (!(off + EPS >= d.publicada && off <= DESCUENTO_MAX)) continue;
       // Se cuenta recien aca: solo lo que habria sido oferta (un tachado de 2% con precio viejo no es un descarte de la regla).
-      if (hoy && f[10] && (hoy - Date.parse(f[10])) / 864e5 >= DIAS_TACHADO_FIJO) { tachadoFijo++; continue; }
+      if (hoy && Fila.desde(f) && (hoy - Date.parse(Fila.desde(f))) / 864e5 >= DIAS_TACHADO_FIJO) { tachadoFijo++; continue; }
       publicadas.push(f);
     }
     // Cruce de gamas: una oferta real de gama alta que cuesta lo mismo o menos que la mediana de la gama media.
     const cruces = new Set([...propias, ...publicadas, ...seguimiento].filter(f => {
       const g = gama.get(f);
-      return g.alta && medianas[g.categoria + ":" + g.rom] && f[1] <= medianas[g.categoria + ":" + g.rom];
+      return g.alta && medianas[g.categoria + ":" + g.rom] && Fila.precio(f) <= medianas[g.categoria + ":" + g.rom];
     }));
     const vigentes = new Set([...cruces].filter(f => gama.get(f).vigente));
     // contra que se cruza cada una: la mediana de su categoria y capacidad, y de cuantos avisos sale
@@ -189,7 +190,7 @@
     const cruceGen = new Map();
     for (const f of filas) {
       const g = gama.get(f), k = g.categoria + ":" + g.rom;
-      if (g.pasa && g.alta && g.anterior && !g.vigente && !masBarato.has(f) && !esInternacional(f) && medianasHoy[k] && f[1] <= medianasHoy[k])
+      if (g.pasa && g.alta && g.anterior && !g.vigente && !masBarato.has(f) && !esInternacional(f) && medianasHoy[k] && Fila.precio(f) <= medianasHoy[k])
         cruceGen.set(f, { rubro: g.categoria, rom: g.rom, mediana: medianasHoy[k], avisos: muestrasHoy[k] });
     }
     // el porque de cada modelo con generacion comparable, para que se entienda que califique o no como gama alta
@@ -208,9 +209,9 @@
      compara el buscador, sin lo que no cambia el equipo: sistema operativo, color, «#» y «nuevo». Otra RAM, otro disco u
      otro procesador siguen siendo otro equipo. */
   const RUIDO_FAMILIA = /\b(?:win(?:d|dows)?\s?1[01](?:\s?(?:pro|home))?|w1[01](?:\s?(?:pro|home))?|free\s?dos|sin\s(?:sistema(?:\soperativo)?|so)|nuev[oa]|negr[oa]|black|blanc[oa]|white|gris|grey|gray|platead[oa]|silver|azul|blue|roj[oa]|red|luna|naranja|orange|verde|green|acero|ros[ae]|rosad[oa]|pink|violeta|purple|lila|amarill[oa]|yellow|celeste|turquesa|grafito|graphite)\b/g;
-  const nombreFamilia = f => B.normalBusq(String(f[0] || "")).replace(/#/g, " ").replace(RUIDO_FAMILIA, " ").replace(/[^a-z0-9]+/g, " ").trim();
+  const nombreFamilia = f => B.normalBusq(String(Fila.nombre(f) || "")).replace(/#/g, " ").replace(RUIDO_FAMILIA, " ").replace(/[^a-z0-9]+/g, " ").trim();
   function familia(f) {
-    if (f[9]) return "modelo:" + f[9];
+    if (Fila.modelo(f)) return "modelo:" + Fila.modelo(f);
     return nombreFamilia(f);
   }
 
@@ -221,7 +222,7 @@
      codigo en el titulo («Fuente Asus Prime 750W 80 Plus Gold Modular», Mexx, 31/10) es la misma. Sin numero en el titulo hacen
      falta tres datos: «ASUS PRIME · 750 W · 80+ Gold · Modular» dice que es; «KINGSTON · 1 TB» no. */
   function ficha(f) {
-    const t = T.de(f[0]), datos = t.chips.filter(c => !/″|Usado|Reacondicionado/.test(c));
+    const t = T.de(Fila.nombre(f)), datos = t.chips.filter(c => !/″|Usado|Reacondicionado/.test(c));
     const clave = titulo => t.tipo + "|" + titulo + "|" + datos.join("|");
     if (t.categoria === "componente" || t.categoria === "periferico") {
       const nums = new Set(datos.flatMap(c => c.match(/\d+/g) || []));
@@ -253,10 +254,10 @@
   // tenia a $1.545.000); a igual precio, la mejor ubicada.
   const unico = lista => { const vistos = new Set(), porPrecio = new Map(), minimo = new Map();
     const claves = o => [familia(o.f), ficha(o.f)].filter(Boolean);
-    for (const o of lista) for (const k of claves(o)) minimo.set(k, Math.min(minimo.get(k) ?? Infinity, o.f[1]));
+    for (const o of lista) for (const k of claves(o)) minimo.set(k, Math.min(minimo.get(k) ?? Infinity, Fila.precio(o.f)));
     return lista.filter(o => {
-      if (claves(o).some(k => o.f[1] > minimo.get(k))) return false;
-      const k = familia(o.f), fi = ficha(o.f), p = o.f[1] + "|" + (o.antes ?? o.f[o.ref]), w = palabras(o.f), mismos = porPrecio.get(p) || [];
+      if (claves(o).some(k => Fila.precio(o.f) > minimo.get(k))) return false;
+      const k = familia(o.f), fi = ficha(o.f), p = Fila.precio(o.f) + "|" + (o.antes ?? (o.ref === Fila.POS.LISTA ? Fila.lista(o.f) : Fila.antes(o.f))), w = palabras(o.f), mismos = porPrecio.get(p) || [];
       if (vistos.has(k) || (fi && vistos.has(fi)) || mismos.some(x => gemelos(x, w))) return false;
       vistos.add(k); if (fi) vistos.add(fi); porPrecio.set(p, [...mismos, w]); return true;
     }); };
@@ -270,7 +271,7 @@
   /* Acepta una oferta de `destacadas` ({f, ahorro, categoria, nivel}) o una de ofertas.json ({precio, antes, categoria con su
      etiqueta, nivel opcional}). Sin ahorro calculable, 0. */
   function puntaje(o) {
-    const precio = o.precio ?? (o.f ? o.f[1] : 0);
+    const precio = o.precio ?? (o.f ? Fila.precio(o.f) : 0);
     const ahorro = o.ahorro ?? (o.antes > precio ? o.antes - precio : 0);
     const cat = PESO_CATEGORIA[o.categoria] !== undefined ? o.categoria : categoriaDeEtiqueta(o.categoria);
     return Math.max(0, ahorro) * (PESO_CATEGORIA[cat] ?? PESO_CATEGORIA.otro) * (BONO_NIVEL[o.nivel] || 1);
@@ -289,7 +290,7 @@
      («Redmi Note 14» y «Redmi Note 14 Pro»; «Galaxy A56» y «Galaxy A36», pero no «Galaxy S25»). */
   const EQUIPOS_LINEA = new Set(["smartphone", "notebook", "pc", "monitor"]);
   function linea(f) {
-    const t = T.de(f[0]);
+    const t = T.de(Fila.nombre(f));
     if (!EQUIPOS_LINEA.has(t.categoria)) return "";
     const pal = t.titulo.toLowerCase().split(" ").filter(Boolean);
     if (pal.length < 2) return "";
@@ -310,13 +311,13 @@
     // `antes` es contra que se compara: el piso de 30 dias (propia), el tachado (publicada) o la mediana del mismo modelo en
     // otras tiendas (modelo, spec 035: la señal que se puede comprobar, y hasta el 24/10 el resumen del dia no la usaba).
     const nuevo = (f, antes, tipo, modelo) => { const g = gama.get(f);
-      return { f, antes, tipo, modelo, off: 1 - f[1] / antes, ahorro: antes - f[1], categoria: g.categoria, nivel: g.nivel,
+      return { f, antes, tipo, modelo, off: 1 - Fila.precio(f) / antes, ahorro: antes - Fila.precio(f), categoria: g.categoria, nivel: g.nivel,
         cruce: cruces.has(f), vigente: vigentes.has(f), contra: contra.get(f), nota: notas.get(f), internacional: esInternacional(f) }; };
     const ORDEN_TIPO = { propia: 0, seguimiento: 0, modelo: 1, publicada: 2 };
     const por = (a, b) => a.internacional - b.internacional || ORDEN_TIPO[a.tipo] - ORDEN_TIPO[b.tipo]
-      || (rango[b.nivel] || 0) - (rango[a.nivel] || 0) || b.ahorro - a.ahorro || b.off - a.off || (a.f[2] < b.f[2] ? -1 : 1);   // 15/11: dentro de una categoria manda el ahorro en pesos, no el %
-    const todas = [...propias.map(f => nuevo(f, f[6], "propia")), ...[...contraModelo].map(([f, c]) => nuevo(f, c.mediana, "modelo", c)),
-      ...publicadas.map(f => nuevo(f, f[5], "publicada")), ...seguimiento.map(f => nuevo(f, f[6], "seguimiento"))].filter(o => esUrl(o.f[2]));
+      || (rango[b.nivel] || 0) - (rango[a.nivel] || 0) || b.ahorro - a.ahorro || b.off - a.off || (Fila.url(a.f) < Fila.url(b.f) ? -1 : 1);   // 15/11: dentro de una categoria manda el ahorro en pesos, no el %
+    const todas = [...propias.map(f => nuevo(f, Fila.antes(f), "propia")), ...[...contraModelo].map(([f, c]) => nuevo(f, c.mediana, "modelo", c)),
+      ...publicadas.map(f => nuevo(f, Fila.lista(f), "publicada")), ...seguimiento.map(f => nuevo(f, Fila.antes(f), "seguimiento"))].filter(o => esUrl(Fila.url(o.f)));
     // Global, no por categoria: el mismo codigo puede caer en dos categorias si los titulos se leen distinto.
     const unicas = unaPorLinea(unico([...todas].sort(por)));
     const grupos = new Map(C.ORDEN.map(c => [c, unicas.filter(o => o.categoria === c)]));
