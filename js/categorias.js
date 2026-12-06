@@ -17,6 +17,7 @@
   "use strict";
 
   const B = typeof module === "object" && module.exports ? require("./buscador.js") : raiz.Buscador;
+  const Fila = typeof module === "object" && module.exports ? require("./fila.js") : raiz.Fila;
 
   const ORDEN = ["smartphone", "notebook", "monitor", "pc", "componente", "periferico", "otro"];
   const ETIQUETAS = { smartphone: "Smartphones", notebook: "Notebooks", monitor: "Monitores", pc: "PCs completas",
@@ -168,13 +169,13 @@
   function referencia(productos) {
     const gen = {}, porGen = {}; let anio = 0;
     for (const f of productos) {
-      const asp = aspectosDe(f[0]);
-      for (const g of generacionesDe(f[0])) {
+      const asp = aspectosDe(Fila.nombre(f));
+      for (const g of generacionesDe(Fila.nombre(f))) {
         gen[g.fam] = Math.max(gen[g.fam] || 0, g.gen);
         const caja = ((porGen[g.fam] = porGen[g.fam] || {})[g.gen] = (porGen[g.fam][g.gen] || {}));
         for (const k of Object.keys(asp)) (caja[k] = caja[k] || []).push(asp[k]);
       }
-      for (const a of aniosDe(f[0])) anio = Math.max(anio, a);
+      for (const a of aniosDe(Fila.nombre(f))) anio = Math.max(anio, a);
     }
     const salto = {};
     for (const fam of Object.keys(gen)) {
