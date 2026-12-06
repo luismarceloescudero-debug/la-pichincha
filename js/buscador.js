@@ -4,6 +4,7 @@
 (function (raiz) {
   "use strict";
 
+  const Fila = typeof module === "object" && module.exports ? require("./fila.js") : raiz.Fila;
   const normal = t => t.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
   /* Cada tienda escribe el mismo producto con otra tipografia: guiones largos, espacios duros, "U-Dimm" o "UDIMM", "16G"
      o "16GB", "1TB" o "1000GB". Todo eso se lleva a una sola forma antes de comparar, en lo que se busca y en los nombres:
@@ -164,7 +165,7 @@
   function ramRomDe(n) {
     const t = n.replace(/\b(?:rtx|gtx|rx|arc)\s?[a-z]?\d{3,4}\s?(?:ti super|ti|super|xtx|xt|gre)?\s+\d{1,2}gb\b/g, " ");
     const caps = [...t.matchAll(/(?<!\d|\d[.,])(\d{1,4}(?:[.,]\d{1,3})?)\s?(gb|tb)(?![a-z\d])/gi)]
-      .map(x => +x[1].replace(",", ".") * (x[2].toLowerCase() === "tb" ? 1000 : 1)).sort((a, b) => a - b);
+      .map(m => +m[1].replace(",", ".") * (m[2].toLowerCase() === "tb" ? 1000 : 1)).sort((a, b) => a - b);
     const gb = v => v >= 1000 ? v / 1000 + "tb" : v + "gb";
     if (caps.length >= 2 && caps[0] <= 64) return [gb(caps[0]), gb(caps[caps.length - 1])];
     return caps.length === 1 && caps[0] <= 64 ? [gb(caps[0])] : [];
@@ -239,7 +240,7 @@
     const s = {};
     let m;
     if ((m = n.match(/\bddr([345])\b/i))) s["Tipo"] = "DDR" + m[1];
-    const caps = [...n.matchAll(/(?<!\d|\d[.,])(\d{1,4}(?:[.,]\d{1,3})?)\s?(gb|tb)(?![a-z\d])/gi)].map(x => x[1] + x[2].toUpperCase());
+    const caps = [...n.matchAll(/(?<!\d|\d[.,])(\d{1,4}(?:[.,]\d{1,3})?)\s?(gb|tb)(?![a-z\d])/gi)].map(m => m[1] + m[2].toUpperCase());
     if (caps.length) s["Capacidad"] = [...new Set(caps)].slice(0, 2).join(" + ");
     if ((m = n.match(/\b(\d{3,5})\s?mhz\b/i))) s["Velocidad"] = m[1] + " MHz";
     if ((m = n.match(/\bcl\s?(\d{2})\b/i))) s["Latencia"] = "CL" + m[1];
@@ -259,7 +260,7 @@
   /* Lo usado, reacondicionado o de caja abierta ("Nuevo con caja abierta" de Mercado Libre) no compite con lo nuevo
      ni es una oferta. Lo dice el nombre o, mejor, la fuente (sello u: la condicion de ComparaYa). */
   const RE_USADO = /outlet|usado|seminuev|semi[ -]nuev|segunda mano|2da mano|reacondicionad|renovad|renewed|reconditioned|refurb|open ?box|caja[ -]?abierta|exhibicion/;   // «Renovado» / «Renewed»: el reacondicionado de Amazon (24/10)
-  const esUsado = f => (typeof f[8] === "string" && f[8].includes("u")) || RE_USADO.test(normal(String(f[0] || "")));
+  const esUsado = f => (typeof Fila.sellos(f) === "string" && Fila.sellos(f).includes("u")) || RE_USADO.test(normal(String(Fila.nombre(f) || "")));
 
   /* Avisos que no son comparables con el resto aunque coincidan con la busqueda,
      salvo que la propia busqueda los pida. */
@@ -334,9 +335,11 @@
       .map(m => Math.round(parseFloat(m[1]) * (m[2].toLowerCase() === "tb" ? 1000 : 1)));
     return caps.length ? Math.max(...caps) : 0;
   };
-  const compatibles = (x, y) => { const a = capacidadGB(x[0]), b = capacidadGB(y[0]); return !a || !b || a === b; };
-  const antes = (x, y) => x[1] - y[1] || (x[3] < y[3] ? -1 : x[3] > y[3] ? 1 : 0) || (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0)
-    || (x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0);
+  const compatibles = (x, y) => { const a = capacidadGB(Fila.nombre(x)), b = capacidadGB(Fila.nombre(y)); return !a || !b || a === b; };
+  const antes = (x, y) => Fila.precio(x) - Fila.precio(y)
+    || (Fila.tienda(x) < Fila.tienda(y) ? -1 : Fila.tienda(x) > Fila.tienda(y) ? 1 : 0)
+    || (Fila.nombre(x) < Fila.nombre(y) ? -1 : Fila.nombre(x) > Fila.nombre(y) ? 1 : 0)
+    || (Fila.url(x) < Fila.url(y) ? -1 : Fila.url(x) > Fila.url(y) ? 1 : 0);
 
   /* La misma direccion escrita distinto: sin "www", sin barra final, sin parametros de seguimiento (utm_*, gclid, fbclid, ref...).
      Un parametro que identifica al producto (?variante=2) se conserva: es otro aviso. */
@@ -357,17 +360,17 @@
   function unaPorUrl(filas) {
     const por = new Map();
     for (const f of filas) {
-      const k = urlClave(f[2]), ya = por.get(k);
-      if (!ya || (ya[4] && !f[4])) por.set(k, f);
+      const k = urlClave(Fila.url(f)), ya = por.get(k);
+      if (!ya || (Fila.via(ya) && !Fila.via(f))) por.set(k, f);
     }
     return [...por.values()];
   }
 
   /* Devuelve { filas, otras }: cada grupo (2 o mas tiendas) queda como su fila mas barata, y `otras` dice,
      por esa fila, las demas tiendas de menor a mayor precio. Todo lo demas queda igual y en su lugar. */
-  function agruparPorModelo(filas, comercio = x => x[4] || x[3]) {
+  function agruparPorModelo(filas, comercio = x => Fila.via(x) || Fila.tienda(x)) {
     const porModelo = new Map();
-    for (const f of filas) if (f[9]) (porModelo.get(f[9]) || porModelo.set(f[9], []).get(f[9])).push(f);
+    for (const f of filas) { const modelo = Fila.modelo(f); if (modelo) (porModelo.get(modelo) || porModelo.set(modelo, []).get(modelo)).push(f); }
     const representante = new Map(), otras = new Map(), colapsadas = new Set();
     for (const lote of porModelo.values()) {
       let resto = [...lote].sort(antes);
@@ -375,7 +378,7 @@
         const cabeza = resto[0];
         const mios = resto.filter(x => compatibles(cabeza, x));
         resto = resto.filter(x => !mios.includes(x));
-        // Un comercio es una tienda: ComparaYa (f[3]) lista a muchos (f[4]), y uno que llega directo y por ComparaYa es el mismo.
+        // Un comercio es una tienda: ComparaYa (la tienda del indice) lista a muchos (el via), y uno que llega directo y por ComparaYa es el mismo.
         const porTienda = new Map();
         for (const x of mios) { const k = normal(String(comercio(x) ?? "")); if (!porTienda.has(k)) porTienda.set(k, x); }
         if (porTienda.size < 2) continue;
@@ -407,14 +410,14 @@
     // Las palabras buscan como la busqueda: una medida es palabra entera y "ipad" no esta en "disipador".
     const excluidas = palabrasExcluidas(f.excluir).map(filtroDe), sellos = f.sellos || [];
     return fila => {
-      if (f.tiendas.length && !f.tiendas.includes(fila[3])) return false;
-      if (Number.isFinite(f.min) && fila[1] < f.min) return false;
-      if (Number.isFinite(f.max) && fila[1] > f.max) return false;
-      if (f.primera && !esPremium(fila[0])) return false;
+      if (f.tiendas.length && !f.tiendas.includes(Fila.tienda(fila))) return false;
+      if (Number.isFinite(f.min) && Fila.precio(fila) < f.min) return false;
+      if (Number.isFinite(f.max) && Fila.precio(fila) > f.max) return false;
+      if (f.primera && !esPremium(Fila.nombre(fila))) return false;
       // Sellos (envio gratis e, cuotas s, tienda oficial o): todos los elegidos. Solo ComparaYa y sus comercios los informan.
-      if (sellos.length && !(typeof fila[8] === "string" && sellos.every(l => fila[8].includes(l)))) return false;
+      if (sellos.length && !(typeof Fila.sellos(fila) === "string" && sellos.every(l => Fila.sellos(fila).includes(l)))) return false;
       if (excluidas.length) {
-        const n = normalBusq(fila[0]);
+        const n = normalBusq(Fila.nombre(fila));
         if (excluidas.some(coincide => coincide(n))) return false;
       }
       return true;

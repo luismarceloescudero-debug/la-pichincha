@@ -6,6 +6,7 @@
   "use strict";
 
   const C = typeof module === "object" && module.exports ? require("./categorias.js") : raiz.Categorias;
+  const Fila = typeof module === "object" && module.exports ? require("./fila.js") : raiz.Fila;
 
   /* Lo que tiene que coincidir, por categoria. Las demas (perifericos, otros) no tienen especificaciones clave:
      se comparan como siempre. */
@@ -78,10 +79,10 @@
      suficientes especificaciones: ahi no se filtra (se compara como siempre) y se avisa. Una especificacion que la
      tarjeta dice y el otro aviso no menciona NO cuenta como coincidencia. */
   function mismas(ref, f) {
-    const a = clavesDe(ref[0]);
+    const a = clavesDe(Fila.nombre(ref));
     const claves = Object.keys(a.valores);
     if (claves.length < MIN_CLAVES) return { aplica: false, coincide: true, ok: [], faltan: [], distintas: [] };
-    const b = clavesDe(f[0]);
+    const b = clavesDe(Fila.nombre(f));
     const r = { aplica: true, ok: [], faltan: [], distintas: [] };
     if (b.categoria !== a.categoria) { r.distintas = claves; r.coincide = false; return r; }
     for (const k of claves) {
@@ -105,7 +106,7 @@
 
   /* Las especificaciones de la tarjeta, en palabras: «27" · OLED · 300 Hz · 2K (QHD)». */
   function resumen(ref) {
-    const { valores } = clavesDe(ref[0]);
+    const { valores } = clavesDe(Fila.nombre(ref));
     return Object.entries(valores).map(([k, v]) => TEXTO[k](v)).join(" · ");
   }
 

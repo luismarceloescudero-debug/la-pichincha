@@ -27,7 +27,7 @@ function rubroDeUrl(url) {
   if (!RUBROS || RUBROS.idx !== IDX) {
     const m = new Map();
     P.forEach(p => m.set(p.url, /^ram/.test(p.tipo) ? "memoria" : /^webcam/.test(p.tipo) ? "webcam" : "otro"));
-    if (IDX) IDX.productos.forEach(f => { if (!m.has(f[2])) m.set(f[2], categoriaDe(f[0]) || "otro"); });
+    if (IDX) IDX.productos.forEach(f => { const url = Fila.url(f); if (!m.has(url)) m.set(url, categoriaDe(Fila.nombre(f)) || "otro"); });
     RUBROS = { idx: IDX, m };
   }
   return RUBROS.m.get(url) || "otro";

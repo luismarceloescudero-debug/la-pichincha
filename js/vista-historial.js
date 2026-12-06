@@ -5,8 +5,8 @@ const ESTADO_HIST = new WeakMap();      // caja del panel -> { h, rango }
 
 /* El boton y la caja del panel de un aviso (fila del indice). Sin `desde` el indice no tiene historia de ese aviso: no hay boton. */
 function historialHtml(f) {
-  if (!f || !f[10]) return "";
-  return `<div class="hp"><button type="button" class="acc hp-abrir" data-hp-tienda="${esc(f[3])}" data-hp-url="${esc(f[2])}" aria-expanded="false">`
+  if (!f || !Fila.desde(f)) return "";
+  return `<div class="hp"><button type="button" class="acc hp-abrir" data-hp-tienda="${esc(Fila.tienda(f))}" data-hp-url="${esc(Fila.url(f))}" aria-expanded="false">`
     + `${icono("reloj")} Historial de precio</button><div class="hp-cuerpo" hidden></div></div>`;
 }
 
