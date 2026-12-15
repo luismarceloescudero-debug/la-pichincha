@@ -193,6 +193,8 @@ Ya hay 22 pruebas. Se suman, cada una en la fase que la necesita: indice pedido 
 
 ## 7. IA y modelos: LiteLLM contra las alternativas
 
+> **Actualizacion 15/12/2026: LiteLLM desinstalado a pedido del dueño.** Ya no hay proxy en `127.0.0.1:4000`, ni scripts `claude-gratis.ps1` / `claude-mixto.ps1` / `delegar.ps1`. Se trabaja solo con Claude. La tabla de abajo queda como historia de la decision del 11/2026; no reinstalar nada de esto sin pedido del dueño.
+
 El sitio **no llama a ningun modelo**. Esto es solo para delegar borradores y como colchon cuando se agota el limite. Lo gratis va por defecto; nada pago sin pedido del dueño.
 
 | Opcion | Costo | Tope de gasto | Respaldo | Veredicto |
