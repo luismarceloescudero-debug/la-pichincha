@@ -207,10 +207,6 @@
 "dia": "2026-10-23",
 "mpn": "KF552C40BB-16"
 },
-"https://www.mexx.com.ar/productos-rubro/memorias-ram/43525-memoria-ram-sodimm-ddr4-8gb-3200-mhz-lexar-value.html": {
-"dia": "2026-10-16",
-"mpn": "LD4AS008G-B3200GSST"
-},
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/44441-memoria-ram-ddr4-8gb-3200-mhz-adata-value.html": {
 "dia": "2026-10-31",
 "mpn": "AD4U32008G22-SGN"
@@ -226,10 +222,6 @@
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/47409-memoria-ram-ddr4-16gb-3200-mhz-lexar.html": {
 "dia": "2026-11-03",
 "mpn": "LD4AU016G-B3200GSST"
-},
-"https://www.mexx.com.ar/productos-rubro/memorias-ram/47410-memoria-ram-ddr4-8gb-3200-mhz-lexar.html": {
-"dia": "2026-10-16",
-"mpn": "LD4AU008G-B3200GSST"
 },
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/47423-memoria-ram-ddr4-16gb-3200-mhz-xpg-rgb-d35g-negro.html": {
 "dia": "2026-11-27",
@@ -274,10 +266,6 @@
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/48644-memoria-ram-ddr5-16gb-5600-mhz-kingston-value.html": {
 "dia": "2026-11-19",
 "mpn": "KVR56U46BS8-16"
-},
-"https://www.mexx.com.ar/productos-rubro/memorias-ram/48906-memoria-ram-sodimm-ddr5-8gb-5600-mhz-kingston.html": {
-"dia": "2026-10-16",
-"mpn": "KVR56S46BS6-8"
 },
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/49320-memoria-ram-sodimm-ddr4-8gb-3200-mhz-kingston.html": {
 "dia": "2026-10-16",
@@ -327,10 +315,6 @@
 "dia": "2026-11-18",
 "mpn": "HSC408U32Z1"
 },
-"https://www.mexx.com.ar/productos-rubro/memorias-ram/50381-memoria-ram-ddr5-32gb-6400-mhz-kingston-fury-beast-rgb.html": {
-"dia": "2026-10-16",
-"mpn": null
-},
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/50390-memoria-ram-ddr5-16gb-6800-mhz-kingston-fury-beast.html": {
 "dia": "2026-10-16",
 "mpn": "KF568C34BBE-16"
@@ -343,17 +327,9 @@
 "dia": "2026-10-15",
 "mpn": "KF432C16BB12A/16"
 },
-"https://www.mexx.com.ar/productos-rubro/memorias-ram/50489-memoria-ram-ddr5-16gb-6000-mhz-kingston-fury-beast.html": {
-"dia": "2026-10-16",
-"mpn": "KF560C36BBE2-16"
-},
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/50540-memoria-ram-ddr5-8gb-5600-mhz-kingston-value.html": {
 "dia": "2026-10-23",
 "mpn": "KCP556US6-8"
-},
-"https://www.mexx.com.ar/productos-rubro/memorias-ram/50601-memoria-ram-ddr5-32gb-5600-mhz-adata.html": {
-"dia": "2026-10-16",
-"mpn": "AD5U560032G-S"
 },
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/50658-memoria-ram-ddr4-32gb-3600-mhz-kingston-fury-renegade-rgb.html": {
 "dia": "2026-10-15",
@@ -371,6 +347,10 @@
 "dia": "2026-10-15",
 "mpn": "AD5U560016G-S"
 },
+"https://www.mexx.com.ar/productos-rubro/memorias-ram/51414-memoria-ram-ddr4-16gb-3200-mhz-lexar.html": {
+"dia": "2026-12-16",
+"mpn": "LD4U16G32C22ST-BGS"
+},
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/51467-memoria-ram-ddr4-8gb-3200-mhz-x-micro-value.html": {
 "dia": "2026-10-15",
 "mpn": "XMD4U-8G3200"
@@ -382,10 +362,6 @@
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/51470-memoria-ram-ddr4-16gb-3200-mhz-x-micro-heatsink-black.html": {
 "dia": "2026-10-15",
 "mpn": "XMD4U-HS-16G3200"
-},
-"https://www.mexx.com.ar/productos-rubro/memorias-ram/52404-memoria-ram-sodimm-ddr5-32gb-5600-mhz-kingston.html": {
-"dia": "2026-10-16",
-"mpn": "KVR56S46BD8-32"
 },
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/52436-memoria-ram-ddr4-8gb-3200-mhz-raptor-value.html": {
 "dia": "2026-10-17",
@@ -402,10 +378,6 @@
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/52559-memoria-ram-sodimm-ddr5-16gb-4800-mhz-corsair.html": {
 "dia": "2026-10-16",
 "mpn": "CMSX16GX5M1A4800C40"
-},
-"https://www.mexx.com.ar/productos-rubro/memorias-ram/52686-memoria-ram-ddr5-32gb-5600-mhz-kingston-value.html": {
-"dia": "2026-10-16",
-"mpn": "KVR56U46BD8-32"
 },
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/52687-memoria-ram-ddr5-32gb-6400-mhz-kingston-fury-beast.html": {
 "dia": "2026-10-29",
