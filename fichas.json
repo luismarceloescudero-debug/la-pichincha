@@ -15,10 +15,6 @@
 "dia": "2026-10-27",
 "mpn": "SKC600/256G"
 },
-"https://www.mexx.com.ar/productos-rubro/almacenamiento/37597-disco-solido-ssd-1tb-kingston-kc600.html": {
-"dia": "2026-10-23",
-"mpn": "SKC600/1024G"
-},
 "https://www.mexx.com.ar/productos-rubro/almacenamiento/43269-disco-solido-ssd-m2-pci-e-2tb-kingston-fury-renegade-2000g.html": {
 "dia": "2026-11-17",
 "mpn": "SFYRD/2000G"
@@ -66,6 +62,14 @@
 "https://www.mexx.com.ar/productos-rubro/almacenamiento/49379-disco-solido-ssd-1tb-aimerican-immortality.html": {
 "dia": "2026-10-15",
 "mpn": "AISSD1TBS25"
+},
+"https://www.mexx.com.ar/productos-rubro/almacenamiento/49380-disco-solido-ssd-m2-pci-e-nvme-512gb-aimerican-agility.html": {
+"dia": "2026-12-23",
+"mpn": "AISSD512NVM3"
+},
+"https://www.mexx.com.ar/productos-rubro/almacenamiento/49381-disco-solido-ssd-m2-pci-e-nvme-1tb-aimerican-agility.html": {
+"dia": "2026-12-23",
+"mpn": "AISSD1TBNVM3"
 },
 "https://www.mexx.com.ar/productos-rubro/almacenamiento/49657-disco-solido-ssd-m2-pci-e-2tb-adata-legend-710.html": {
 "dia": "2026-12-18",
@@ -146,10 +150,6 @@
 "https://www.mexx.com.ar/productos-rubro/almacenamiento/50990-disco-solido-ssd-m2-pci-e-256gb-hiksemi-wave.html": {
 "dia": "2026-12-17",
 "mpn": null
-},
-"https://www.mexx.com.ar/productos-rubro/almacenamiento/51119-memoria-microsd-64-gb-canvas-go-plus-gen4-kingston-4k.html": {
-"dia": "2026-10-15",
-"mpn": "SDCG4/64GB"
 },
 "https://www.mexx.com.ar/productos-rubro/almacenamiento/51295-disco-solido-ssd-120gb-aimerican-immortality.html": {
 "dia": "2026-10-15",
@@ -238,10 +238,6 @@
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/41622-memoria-ram-ddr4-16gb-3600-mhz-kingston-fury-beast-rgb.html": {
 "dia": "2026-10-15",
 "mpn": "KF436C18BB2A/16"
-},
-"https://www.mexx.com.ar/productos-rubro/memorias-ram/42921-memoria-ram-ddr5-16gb-5200-mhz-kingston-fury-beast.html": {
-"dia": "2026-10-23",
-"mpn": "KF552C40BB-16"
 },
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/44441-memoria-ram-ddr4-8gb-3200-mhz-adata-value.html": {
 "dia": "2026-10-31",
@@ -347,10 +343,6 @@
 "dia": "2026-11-20",
 "mpn": "HSC416U32C2/16G"
 },
-"https://www.mexx.com.ar/productos-rubro/memorias-ram/50323-memoria-ram-ddr5-16gb-6000-mhz-kingston-fury-beast-rgb.html": {
-"dia": "2026-10-23",
-"mpn": "KF560C36BBE2A-16"
-},
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/50363-memoria-ram-ddr4-8gb-3200-mhz-hiksemi-hiker.html": {
 "dia": "2026-11-18",
 "mpn": "HSC408U32Z1"
@@ -370,10 +362,6 @@
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/50489-memoria-ram-ddr5-16gb-6000-mhz-kingston-fury-beast.html": {
 "dia": "2026-12-18",
 "mpn": "KF560C36BBE2-16"
-},
-"https://www.mexx.com.ar/productos-rubro/memorias-ram/50540-memoria-ram-ddr5-8gb-5600-mhz-kingston-value.html": {
-"dia": "2026-10-23",
-"mpn": "KCP556US6-8"
 },
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/50658-memoria-ram-ddr4-32gb-3600-mhz-kingston-fury-renegade-rgb.html": {
 "dia": "2026-10-15",
