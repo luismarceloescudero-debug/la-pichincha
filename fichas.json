@@ -11,13 +11,13 @@
 "dia": "2026-10-15",
 "mpn": "SA400S37/960G"
 },
-"https://www.mexx.com.ar/productos-rubro/almacenamiento/37596-disco-solido-ssd-256gb-kingston-kc600.html": {
-"dia": "2026-10-27",
-"mpn": "SKC600/256G"
-},
 "https://www.mexx.com.ar/productos-rubro/almacenamiento/43269-disco-solido-ssd-m2-pci-e-2tb-kingston-fury-renegade-2000g.html": {
 "dia": "2026-11-17",
 "mpn": "SFYRD/2000G"
+},
+"https://www.mexx.com.ar/productos-rubro/almacenamiento/46032-disco-solido-ssd-256gb-lexar-nq100.html": {
+"dia": "2026-12-27",
+"mpn": "LNQ100X256G-RNNNG"
 },
 "https://www.mexx.com.ar/productos-rubro/almacenamiento/46464-disco-solido-ssd-240gb-msi-s270.html": {
 "dia": "2026-12-14",
@@ -46,10 +46,6 @@
 "https://www.mexx.com.ar/productos-rubro/almacenamiento/48446-disco-solido-ssd-m2-pci-e-nvme-2tb-kingston-nv3.html": {
 "dia": "2026-10-23",
 "mpn": "SNV3S/2000G"
-},
-"https://www.mexx.com.ar/productos-rubro/almacenamiento/48664-disco-solido-ssd-m2-pci-e-nvme-4tb-kingston-nv3.html": {
-"dia": "2026-10-27",
-"mpn": "SNV3S/4000G"
 },
 "https://www.mexx.com.ar/productos-rubro/almacenamiento/49377-disco-solido-ssd-256gb-aimerican-immortality.html": {
 "dia": "2026-12-06",
@@ -274,10 +270,6 @@
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/48226-memoria-ram-ddr5-16gb-5600-mhz-kingston-fury-beast.html": {
 "dia": "2026-10-23",
 "mpn": "KF556C40BB-16"
-},
-"https://www.mexx.com.ar/productos-rubro/memorias-ram/48227-memoria-ram-ddr5-16gb-5600-mhz-kingston-fury-beast-rgb.html": {
-"dia": "2026-10-27",
-"mpn": "KF556C40BBA-16"
 },
 "https://www.mexx.com.ar/productos-rubro/memorias-ram/48228-memoria-ram-ddr5-32gb-5200-mhz-kingston-fury-beast.html": {
 "dia": "2026-11-04",
