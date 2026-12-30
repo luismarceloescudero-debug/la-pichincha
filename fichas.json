@@ -11,6 +11,10 @@
 "dia": "2026-10-15",
 "mpn": "SA400S37/960G"
 },
+"https://www.mexx.com.ar/productos-rubro/almacenamiento/36828-disco-solido-ssd-512gb-kingston-kc600.html": {
+"dia": "2026-12-30",
+"mpn": "SKC600/512G"
+},
 "https://www.mexx.com.ar/productos-rubro/almacenamiento/43269-disco-solido-ssd-m2-pci-e-2tb-kingston-fury-renegade-2000g.html": {
 "dia": "2026-11-17",
 "mpn": "SFYRD/2000G"
@@ -42,10 +46,6 @@
 "https://www.mexx.com.ar/productos-rubro/almacenamiento/48363-disco-solido-ssd-m2-pci-e-nvme-500gb-kingston-nv3.html": {
 "dia": "2026-10-15",
 "mpn": "SNV3S/500G"
-},
-"https://www.mexx.com.ar/productos-rubro/almacenamiento/48446-disco-solido-ssd-m2-pci-e-nvme-2tb-kingston-nv3.html": {
-"dia": "2026-10-23",
-"mpn": "SNV3S/2000G"
 },
 "https://www.mexx.com.ar/productos-rubro/almacenamiento/49377-disco-solido-ssd-256gb-aimerican-immortality.html": {
 "dia": "2026-12-06",
@@ -80,7 +80,7 @@
 "mpn": "SDG4/128GB"
 },
 "https://www.mexx.com.ar/productos-rubro/almacenamiento/49948-disco-solido-ssd-240gb-memox.html": {
-"dia": "2026-11-30",
+"dia": "2026-12-30",
 "mpn": null
 },
 "https://www.mexx.com.ar/productos-rubro/almacenamiento/50277-memoria-microsd+sd-256-gb-canvas-select-plus-kingston.html": {
